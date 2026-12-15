@@ -1,0 +1,156 @@
+# OEmailSMTP development plan
+
+## 1. Purpose
+
+OEmailSMTP is a lightweight integration bridge between
+Osumi Framework and PHPMailer.
+
+The plugin provides a simple and consistent API for OFW
+applications while delegating email generation and SMTP
+communication to PHPMailer.
+
+It is not intended to replace PHPMailer or replicate
+its complete public API.
+
+## 2. Design principles
+
+- Keep the plugin lightweight and easy to maintain.
+- Delegate SMTP and MIME responsibilities to PHPMailer.
+- Avoid duplicating functionality already implemented
+  by PHPMailer.
+- Use OConfig for application configuration.
+- Use OLog for sanitized operational logging.
+- Use strict PHP typing wherever possible.
+- Write source code and comments in English.
+- Preserve backwards compatibility whenever reasonable.
+- Avoid unnecessary production dependencies.
+- Never expose credentials or unnecessary personal data.
+- Never send real emails during automated tests.
+- Do not publish without explicit maintainer approval.
+
+## 3. Compatibility targets
+
+- PHP 8.2 and later.
+- Osumi Framework 9.
+- Older compatible OFW installations where possible.
+- Future compatibility with Osumi Framework 10.
+- PHPMailer 7.5 or later within the 7.x series.
+
+Compatibility targets must be verified before release.
+
+## 4. Baseline
+
+- Plugin version: 3.1.0.
+- Baseline commit: 712e0a4.
+- Previous PHPMailer constraint: ^6.9.1.
+- PHP constraint: >=8.2.
+- Initial audit: 2026-12-15.
+
+## 5. Improvement registry
+
+| ID | Description | Status |
+|---|---|---|
+| SMTP-S01 | Configurable SMTP timeouts | Pending |
+| SMTP-S02 | Secure logs and results | Pending |
+| SMTP-S03 | HTML and plain text messages | Pending |
+| SMTP-S04 | Internationalization and fallback | Pending |
+| SMTP-S05 | Configurable sender | Pending |
+| SMTP-S06 | Dependency modernization | In progress |
+| SMTP-S07 | Automated tests and CI | In progress |
+| SMTP-S08 | Configuration validation | Pending |
+| SMTP-S09 | Send state and results | Pending |
+| SMTP-S10 | Strict typing and API consistency | Pending |
+| SMTP-S11 | Recipient, CC and BCC semantics | Pending |
+
+## 6. Implementation roadmap
+
+| Block | Scope | Status |
+|---|---|---|
+| 00 | Initial audit and planning | Completed |
+| 01.1 | Documentation, dependencies and PHPUnit | In progress |
+| 01.2 | Test doubles and SMTP fixtures | Pending |
+| 01.3 | GitHub Actions | Pending |
+| 02 | Dependency compatibility validation | Pending |
+| 03 | Internationalization and typing | Pending |
+| 04 | Secure logging and send results | Pending |
+| 05 | Configuration and sender | Pending |
+| 06 | HTML, plain text and MIME | Pending |
+| 07 | SMTP timeouts | Pending |
+| 08 | Recipient semantics | Pending |
+| 09 | Final validation and documentation | Pending |
+| 10 | Release preparation and publication | Pending |
+
+## 7. Testing strategy
+
+Unit tests must cover the plugin's integration
+responsibilities rather than PHPMailer's internal
+implementation.
+
+Integration tests must use an isolated local SMTP
+fixture without forwarding or delivering real emails.
+
+Tests must not require production credentials, external
+SMTP services or access to personal information.
+
+The compatibility matrix must cover supported PHP
+versions and include validation against real OFW
+installations.
+
+## 8. Out of scope
+
+- Implementing an SMTP client.
+- Implementing a MIME generator.
+- Replicating PHPMailer's complete API.
+- Persistent mail queues.
+- Automatic retries.
+- Asynchronous delivery.
+- Connection pooling.
+- Template engines.
+- Delivery and open tracking.
+- Provider-specific integrations.
+
+## 9. Development decisions
+
+### SMTP-D01: Lightweight integration
+
+OEmailSMTP remains a lightweight bridge between OFW
+and PHPMailer.
+
+Existing PHPMailer functionality must be reused rather
+than reimplemented.
+
+### SMTP-D02: Dependency modernization
+
+Move to PHPMailer 7.5 before completing the testing
+infrastructure to avoid installing dependencies affected
+by known security advisories.
+
+Composer security protections must remain enabled.
+
+### SMTP-D03: PHP compatibility
+
+Retain PHP 8.2 as the minimum supported version unless
+a justified technical requirement makes this impossible.
+
+Development dependencies may be resolved according to
+the PHP version used to execute the tests.
+
+### SMTP-D04: Release version
+
+The next release version remains undecided.
+
+Evaluate semantic versioning after all compatibility
+checks and implementation work have been completed.
+
+## 10. References
+
+- https://github.com/osumionline/plugin-email-smtp
+- https://github.com/osumionline/framework
+- https://github.com/PHPMailer/PHPMailer
+
+Original improvement proposals:
+
+- Void Universe:
+  docs/technical/infrastructure/smtp-plugin-suggestions.md
+- Void Universe:
+  docs/technical/infrastructure/08-logging-mail-alerts.md
