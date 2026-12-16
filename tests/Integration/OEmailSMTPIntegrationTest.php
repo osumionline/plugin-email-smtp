@@ -1,9 +1,14 @@
-<?php declare(strict_types=1);
+<?php
+
+declare(strict_types=1);
 
 namespace Osumi\OsumiFramework\Plugins\Tests\Integration;
 
 use Osumi\OsumiFramework\Plugins\OEmailSMTP;
 use Osumi\OsumiFramework\Plugins\Tests\Fixtures\LocalSmtpServer;
+use Osumi\OsumiFramework\Core\OConfig;
+use Osumi\OsumiFramework\Core\OCore;
+use RuntimeException;
 use PHPUnit\Framework\TestCase;
 
 final class OEmailSMTPIntegrationTest extends TestCase {
@@ -11,6 +16,7 @@ final class OEmailSMTPIntegrationTest extends TestCase {
 	private mixed $previous_core = null;
 
 	private ?LocalSmtpServer $server = null;
+	private ?string $base_dir = null;
 
 	protected function setUp(): void {
 		parent::setUp();
@@ -25,14 +31,16 @@ final class OEmailSMTPIntegrationTest extends TestCase {
 
 	protected function tearDown(): void {
 		try {
-			$this->server?->stop();
-			$this->server = null;
-		}
-		finally {
+			try {
+				$this->server?->stop();
+			} finally {
+				$this->server = null;
+				$this->removeApplicationDirectory();
+			}
+		} finally {
 			if ($this->had_core) {
 				$GLOBALS['core'] = $this->previous_core;
-			}
-			else {
+			} else {
 				unset($GLOBALS['core']);
 			}
 
@@ -40,47 +48,106 @@ final class OEmailSMTPIntegrationTest extends TestCase {
 		}
 	}
 
+	/**
+	 * Remove the temporary OFW application directory.
+	 */
+	private function removeApplicationDirectory(): void {
+		if ($this->base_dir === null) {
+			return;
+		}
+
+		$files = [
+			'src/Config/Config.json',
+			'ofw/logs/smtp-test.log'
+		];
+
+		foreach ($files as $file) {
+			$path = $this->base_dir . $file;
+
+			if (is_file($path)) {
+				unlink($path);
+			}
+		}
+
+		$directories = [
+			'src/Config',
+			'src',
+			'ofw/logs',
+			'ofw',
+			''
+		];
+
+		foreach ($directories as $directory) {
+			$path = $this->base_dir . $directory;
+
+			if (is_dir($path)) {
+				rmdir($path);
+			}
+		}
+
+		$this->base_dir = null;
+	}
+
 	private function createEmail(
-		string $mode = 'accept'
+		string $mode = 'accept',
+		string $log_level = 'ERROR'
 	): OEmailSMTP {
 		$this->server = new LocalSmtpServer($mode);
 
-		$config = new class($this->server->getPort()) {
-			public function __construct(
-				private readonly int $port
-			) {}
+		$this->base_dir = sys_get_temp_dir() .
+			DIRECTORY_SEPARATOR .
+			'ofw-smtp-app-' .
+			bin2hex(random_bytes(12)) .
+			DIRECTORY_SEPARATOR;
 
-			public function getLog(string $key): string {
-				return 'ERROR';
-			}
+		$config_dir = $this->base_dir . 'src/Config/';
 
-			public function getLang(): string {
-				return 'es';
-			}
+		if (!mkdir($config_dir, 0700, true)) {
+			throw new RuntimeException(
+				'Unable to create OFW configuration directory.'
+			);
+		}
 
-			/**
-			 * @return array<string, string|int>|null
-			 */
-			public function getPluginConfig(
-				string $plugin
-			): ?array {
-				if ($plugin !== 'email_smtp') {
-					return null;
-				}
-
-				return [
+		$config_data = [
+			'name' => 'SMTP integration tests',
+			'lang' => 'es',
+			'log_level' => $log_level,
+			'log' => [
+				'name' => 'smtp-test',
+				'max_file_size' => 1,
+				'max_num_files' => 3
+			],
+			'plugins' => [
+				'email_smtp' => [
 					'host' => '127.0.0.1',
-					'port' => $this->port,
+					'port' => $this->server->getPort(),
 					'secure' => '',
 					'user' => 'test-user',
 					'pass' => 'test-password'
-				];
-			}
-		};
-
-		$GLOBALS['core'] = (object) [
-			'config' => $config
+				]
+			]
 		];
+
+		$config_json = json_encode(
+			$config_data,
+			JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT
+		);
+
+		if (
+			file_put_contents(
+				$config_dir . 'Config.json',
+				$config_json
+			) === false
+		) {
+			throw new RuntimeException(
+				'Unable to write OFW configuration file.'
+			);
+		}
+
+		$core = new OCore();
+		$core->config = new OConfig($this->base_dir);
+
+		$GLOBALS['core'] = $core;
 
 		$email = new OEmailSMTP();
 
@@ -205,6 +272,47 @@ final class OEmailSMTPIntegrationTest extends TestCase {
 
 		self::assertNull(
 			$this->server->getCapturedMessage()
+		);
+	}
+
+	public function testSendIntegratesWithFrameworkLogger(): void {
+		$email = $this->createEmail(
+			'accept',
+			'ALL'
+		);
+
+		$result = $email->send();
+
+		self::assertSame(
+			'ok',
+			$result['status']
+		);
+
+		self::assertNotNull($this->server);
+
+		self::assertNotNull(
+			$this->server->getCapturedMessage()
+		);
+
+		self::assertNotNull($this->base_dir);
+
+		$log_path = $this->base_dir .
+			'ofw/logs/smtp-test.log';
+
+		self::assertFileExists($log_path);
+
+		$content = file_get_contents($log_path);
+
+		self::assertIsString($content);
+
+		self::assertNotSame(
+			'',
+			trim($content)
+		);
+
+		self::assertStringContainsString(
+			'[DEBUG]',
+			$content
 		);
 	}
 }

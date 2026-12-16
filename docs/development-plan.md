@@ -57,7 +57,7 @@ Compatibility targets must be verified before release.
 | SMTP-S04 | Internationalization and fallback | Pending     |
 | SMTP-S05 | Configurable sender               | Pending     |
 | SMTP-S06 | Dependency modernization          | In progress |
-| SMTP-S07 | Automated tests and CI            | In progress |
+| SMTP-S07 | Automated tests and CI            | Completed   |
 | SMTP-S08 | Configuration validation          | Pending     |
 | SMTP-S09 | Send state and results            | Pending     |
 | SMTP-S10 | Strict typing and API consistency | Pending     |
@@ -71,8 +71,8 @@ Compatibility targets must be verified before release.
 | 01.1  | Documentation, dependencies and PHPUnit | Completed   |
 | 01.2a | Simulated PHPMailer transport           | Completed   |
 | 01.2b | Local SMTP integration fixture          | Completed   |
-| 01.3  | GitHub Actions                          | In progress |
-| 02    | Dependency compatibility validation     | Pending     |
+| 01.3  | GitHub Actions                          | Completed   |
+| 02    | Dependency compatibility validation     | In progress |
 | 03    | Internationalization and typing         | Pending     |
 | 04    | Secure logging and send results         | Pending     |
 | 05    | Configuration and sender                | Pending     |
@@ -265,6 +265,79 @@ plugin-websocket where applicable.
 
 Real OFW compatibility validation will be addressed
 during block 02.
+
+### SMTP-D11: Continuous integration validation
+
+Block 01.3 was validated successfully.
+
+GitHub Actions completed all checks on PHP 8.5
+and PHP 8.6.
+
+Both matrix jobs passed:
+
+- Composer metadata validation.
+- Dependency resolution.
+- Platform requirements.
+- PHP syntax checks.
+- Twelve unit tests.
+- Two integration tests.
+- Dependency security audit.
+
+Validation commit: cb23392.
+Workflow run: 49745136479.
+
+SMTP-S07 is completed.
+
+### SMTP-D12: Real framework integration
+
+Add Osumi Framework ^9.12.1 as a development
+dependency.
+
+Do not introduce a mandatory framework version
+constraint in production at this stage.
+
+Disable plugin-updater execution in the plugin
+development repository.
+
+Integration tests must use real OCore, OConfig
+and OLog instances.
+
+Load application configuration from an isolated
+temporary Config.json file.
+
+Unit tests retain lightweight configuration fixtures.
+
+No database, web application bootstrap or external
+SMTP service is required.
+
+### SMTP-D13: Dependency compatibility matrix
+
+Extend the GitHub Actions matrix to cover:
+
+- PHP 8.5 with latest dependencies.
+- PHP 8.5 with lowest dependencies.
+- PHP 8.6 with latest dependencies.
+- PHP 8.6 with lowest dependencies.
+
+Use Composer dependency resolution without bypassing
+security protections.
+
+The lowest dependency profile represents the lowest
+installable and permitted dependency versions.
+
+### SMTP-D14: Framework sender configuration
+
+OConfig already provides a mailing_from setting
+and a getMailingFrom() method.
+
+Evaluate reuse of this existing framework setting
+during SMTP-S05.
+
+Determine whether a plugin-specific sender setting
+is necessary and document its precedence if added.
+
+Do not duplicate existing framework functionality
+without a justified integration requirement.
 
 ## 10. References
 
