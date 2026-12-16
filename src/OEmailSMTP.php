@@ -24,6 +24,7 @@ class OEmailSMTP {
 	public const string INVALID_CONFIGURATION = 'INVALID_CONFIGURATION';
 	public const string INVALID_SENDER = 'INVALID_SENDER';
 	public const string INVALID_RECIPIENTS = 'INVALID_RECIPIENTS';
+	public const string INVALID_ATTACHMENTS = 'INVALID_ATTACHMENTS';
 
 	private const array ERRORS = [
 		'es' => [
@@ -31,14 +32,16 @@ class OEmailSMTP {
 			self::ERROR_SENDING => 'Error al enviar email.',
 			self::INVALID_CONFIGURATION => 'La configuración SMTP no es válida.',
 			self::INVALID_SENDER => 'El remitente no es válido.',
-			self::INVALID_RECIPIENTS => 'La lista de destinatarios no es válida.'
+			self::INVALID_RECIPIENTS => 'La lista de destinatarios no es válida.',
+			self::INVALID_ATTACHMENTS => 'La lista de archivos adjuntos no es válida.'
 		],
 		'en' => [
 			self::NO_RECIPIENTS => 'There are no recipients!',
 			self::ERROR_SENDING => 'Error sending the email.',
 			self::INVALID_CONFIGURATION => 'The SMTP configuration is invalid.',
 			self::INVALID_SENDER => 'The sender is invalid.',
-			self::INVALID_RECIPIENTS => 'The recipient list is invalid.'
+			self::INVALID_RECIPIENTS => 'The recipient list is invalid.',
+			self::INVALID_ATTACHMENTS => 'The attachment list is invalid.'
 		]
 	];
 
@@ -757,7 +760,9 @@ class OEmailSMTP {
 				$alt_message !== null &&
 				$alt_message !== ''
 			) {
-				$mail->AltBody = $alt_message;
+				$mail->AltBody = $alt_message === '0'
+					? '0' . PHPMailer::CRLF
+					: $alt_message;
 			}
 
 			return;
@@ -810,6 +815,17 @@ class OEmailSMTP {
 			if (!is_string($item)) {
 				return $this->rejectSend(
 					self::INVALID_RECIPIENTS,
+					$recipient_count
+				);
+			}
+		}
+
+		$attachments = $this->getAttachments();
+
+		foreach ($attachments as $attachment) {
+			if (!is_string($attachment)) {
+				return $this->rejectSend(
+					self::INVALID_ATTACHMENTS,
 					$recipient_count
 				);
 			}
@@ -874,7 +890,7 @@ class OEmailSMTP {
 
 				$this->configureMessage($mail);
 
-				foreach ($this->getAttachments() as $attachment) {
+				foreach ($attachments as $attachment) {
 					$mail->addAttachment($attachment);
 				}
 

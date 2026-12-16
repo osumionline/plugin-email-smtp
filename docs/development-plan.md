@@ -49,19 +49,19 @@ Compatibility targets must be verified before release.
 
 ## 5. Improvement registry
 
-| ID       | Description                       | Status      |
-| -------- | --------------------------------- | ----------- |
-| SMTP-S01 | Configurable SMTP timeouts        | Completed   |
-| SMTP-S02 | Secure logs and results           | Completed   |
-| SMTP-S03 | HTML and plain text messages      | Completed   |
-| SMTP-S04 | Internationalization and fallback | Completed   |
-| SMTP-S05 | Configurable sender               | Completed   |
-| SMTP-S06 | Dependency modernization          | Completed   |
-| SMTP-S07 | Automated tests and CI            | Completed   |
-| SMTP-S08 | Configuration validation          | Completed   |
-| SMTP-S09 | Send state and results            | Completed   |
-| SMTP-S10 | Strict typing and API consistency | Completed   |
-| SMTP-S11 | Recipient, CC and BCC semantics   | In progress |
+| ID       | Description                       | Status    |
+| -------- | --------------------------------- | --------- |
+| SMTP-S01 | Configurable SMTP timeouts        | Completed |
+| SMTP-S02 | Secure logs and results           | Completed |
+| SMTP-S03 | HTML and plain text messages      | Completed |
+| SMTP-S04 | Internationalization and fallback | Completed |
+| SMTP-S05 | Configurable sender               | Completed |
+| SMTP-S06 | Dependency modernization          | Completed |
+| SMTP-S07 | Automated tests and CI            | Completed |
+| SMTP-S08 | Configuration validation          | Completed |
+| SMTP-S09 | Send state and results            | Completed |
+| SMTP-S10 | Strict typing and API consistency | Completed |
+| SMTP-S11 | Recipient, CC and BCC semantics   | Completed |
 
 ## 6. Implementation roadmap
 
@@ -78,8 +78,8 @@ Compatibility targets must be verified before release.
 | 05    | Configuration and sender                | Completed   |
 | 06    | HTML, plain text and MIME               | Completed   |
 | 07    | SMTP timeouts                           | Completed   |
-| 08    | Recipient semantics                     | In progress |
-| 09    | Final validation and documentation      | Pending     |
+| 08    | Recipient semantics                     | Completed   |
+| 09    | Final validation and documentation      | In progress |
 | 10    | Release preparation and publication     | Pending     |
 
 ## 7. Testing strategy
@@ -846,6 +846,90 @@ Verify partial and complete recipient rejection
 using the local SMTP fixture.
 
 No additional production dependencies are required.
+
+### SMTP-D40: Recipient semantics validation
+
+Block 08 was validated successfully.
+
+All one hundred and four tests passed in each
+of the four GitHub Actions compatibility environments.
+
+All dependency audits passed.
+
+Validation commit: 4945180.
+Workflow run: 49783179986.
+
+SMTP-S11 is completed.
+
+All eleven original improvement proposals
+have been implemented.
+
+### SMTP-D41: Final edge case corrections
+
+Validate attachment collection element types
+before attempting transport.
+
+Introduce the INVALID_ATTACHMENTS error code.
+
+Preserve PHPMailer's responsibility for attachment
+file accessibility and MIME handling.
+
+Ensure the custom plain text alternative "0"
+is not treated as an empty alternative.
+
+Add regression coverage for these cases.
+
+### SMTP-D42: Final API compatibility review
+
+All original public methods and parameter names
+are preserved.
+
+The send() return type is now explicitly declared.
+
+The CC and BCC setter parameter types have been
+widened to accept null.
+
+New methods and constants may affect external
+subclasses with conflicting declarations.
+
+The send result includes a new code field.
+
+Configuration validation and send result semantics
+have changed intentionally.
+
+### SMTP-D43: Release version decision
+
+The proposed next version is 4.0.0.
+
+A major release is appropriate because of:
+
+- Increased minimum PHP version.
+- Major PHPMailer dependency upgrade.
+- Public API signature changes.
+- Updated send result contract.
+- Stricter configuration validation.
+- Changed default SMTP timeout values.
+
+The Composer version must remain unchanged
+until the release preparation block.
+
+Publication requires explicit maintainer approval.
+
+### SMTP-D44: Documentation consolidation
+
+Consolidate README examples and configuration
+documentation.
+
+Provide a migration guide from version 3.1.0
+to version 4.0.0.
+
+Introduce a project changelog.
+
+Document validated compatibility separately
+from future compatibility targets.
+
+Keep the production plugin focused on its role
+as an OFW and PHPMailer integration bridge.
 
 ## 10. References
 

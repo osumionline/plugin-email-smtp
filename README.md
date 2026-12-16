@@ -2,7 +2,31 @@
 
 [![Tests](https://github.com/osumionline/plugin-email-smtp/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/osumionline/plugin-email-smtp/actions/workflows/tests.yml)
 
-Este plugin añade la clase `OEmailSMTP` al framework con la que se pueden enviar emails usando la librería `PHPMailer`. Usando esta librería se pueden realizar envíos mediante SMTP con servicios como, por ejemplo, GMail. La consiguración se realiza en el archivo `Config.json` general de la aplicación.
+Este plugin proporciona la clase `OEmailSMTP`,
+una integración ligera entre Osumi Framework
+y PHPMailer para el envío de correo electrónico
+mediante SMTP.
+
+La configuración se gestiona mediante OConfig
+y los logs operativos mediante OLog.
+
+La generación de mensajes MIME, las conexiones
+SMTP, la autenticación y el cifrado se delegan
+en PHPMailer.
+
+## Requisitos
+
+- PHP 8.5 o superior.
+- PHPMailer 7.5 o superior dentro de la rama 7.x.
+- Una aplicación Osumi Framework inicializada.
+
+La compatibilidad se verifica mediante pruebas
+automatizadas con PHP 8.5 y 8.6, utilizando
+Osumi Framework 9.12.1 y versiones compatibles
+dentro de la rama 9.x.
+
+La compatibilidad con Osumi Framework 10 es
+un objetivo de diseño, pendiente de validación.
 
 ## Configuración
 
@@ -123,56 +147,77 @@ se conserva el nombre previamente establecido.
 ## Uso del plugin
 
 ```php
+<?php declare(strict_types=1);
+
+use Osumi\OsumiFramework\Plugins\OEmailSMTP;
+
 $email = new OEmailSMTP();
 
-// Sobreescribe el remitente por defecto si es necesario
-$email->setFrom('sender@example.com', 'Example sender');
+$email->addRecipient('recipient@example.com');
+$email->setSubject('Welcome');
 
-// También se puede sobreescribir el nombre del remitente por defecto
-$email->setFromName('User name');
+$email->setMessage(
+    '<h1>Welcome</h1><p>Your account is ready.</p>'
+);
 
-// Añadir destinatarios uno a uno
-$email->addRecipient('user@gmail.com');
-$email->addRecipient('user@hotmail.com');
+$email->setAltMessage(
+    "Welcome!\n\nYour account is ready."
+);
 
-// Añadir destinatarios mediante un array
-$email->setRecipients(['user@gmail.com', 'user@hotmail.com']);
+$result = $email->send();
 
-// Añadir destinatario en copia
-$email->setCC('another_user@gmail.com');
+if ($result['status'] === 'ok') {
+    // The send operation completed successfully.
+} else {
+    // Handle the stable error code.
+    $error_code = $result['code'];
+}
+```
 
-// Añadir destinatario en copia oculta
-$email->setBCC('hidden@gmail.com');
+El remitente se obtiene de la configuración de
+la aplicación.
 
-// Asunto
-$email->setSubject('Asunto');
+Opcionalmente, puede sobrescribirse mediante:
 
-// Contenido del email (con HTML)
-$email->setMessage('Contenido del email<br>con HTML');
+```php
+$email->setFrom(
+    'notifications@example.com',
+    'Example application'
+);
+```
 
-// Alternativa personalizada en texto plano para correos HTML
-$email->setAltMessage('Contenido alternativo del email');
+También se pueden establecer varios destinatarios:
 
-// Volver a utilizar la generación automática
-$email->setAltMessage(null);
+```php
+$email->setRecipients([
+    'first@example.com',
+    'second@example.com'
+]);
+```
 
-// Contenido del email (texto plano)
-$email->setIsHtml(false);
-$email->setMessage('Contenido del email con texto plano');
+Añadir destinatarios en copia:
 
-// Adjuntos (uno a uno)
+```php
+$email->setCC('copy@example.com');
+$email->setBCC('hidden@example.com');
+```
+
+Y adjuntar archivos:
+
+```php
 $email->addAttachment('/path/to/file.pdf');
 
-// Adjuntos mediante un array
-$email->setAttachments(['/path/to/file.pdf', '/path/to/another_file.pdf']);
-
-// Enviar email
-$email->send();
-
-// Tras realizar el envío se puede comprobar la lista de usuarios a los que se les ha enviado y aquellos que han dado error
-$usuarios_correctos = $email->getResultOk();
-$usuarios_error = $email->getResultError();
+$email->setAttachments([
+    '/path/to/first.pdf',
+    '/path/to/second.pdf'
+]);
 ```
+
+Los métodos `setRecipients()` y `setAttachments()`
+sustituyen sus respectivas colecciones.
+
+Los métodos `addRecipient()` y `addAttachment()`
+añaden elementos a las colecciones existentes.
 
 ## Destinatarios y copias
 
@@ -219,30 +264,6 @@ con los destinatarios principales restantes.
 
 Los destinatarios CC y BCC no sustituyen la necesidad
 de configurar al menos un destinatario principal.
-En la tabla de códigos de error de ## Resultados de envío, añade:
-| `INVALID_RECIPIENTS` | La colección de destinatarios contiene elementos de tipos incorrectos |
-Y antes del párrafo que indica que el plugin no realiza reintentos automáticos, añade:
-
-### Aceptación parcial
-
-Un servidor SMTP puede aceptar algunas direcciones
-de un mensaje y rechazar otras.
-
-PHPMailer puede transmitir el contenido a las
-direcciones aceptadas y comunicar posteriormente
-un error debido a las direcciones rechazadas.
-
-Los métodos getResultOk() y getResultError() reflejan
-el resultado de cada operación de envío asociada a un
-destinatario principal, no el estado individual de
-cada dirección del sobre SMTP.
-
-Un destinatario principal incluido en getResultError()
-puede haber recibido el mensaje si el fallo se produjo
-en una dirección CC o BCC.
-
-No se debe interpretar un resultado de error como
-garantía de ausencia de entrega.
 
 ## Formato del mensaje
 
@@ -327,13 +348,15 @@ if ($result['status'] === 'error') {
 
 Códigos disponibles:
 
-| Código                  | Descripción                             |
-| ----------------------- | --------------------------------------- |
-| `null`                  | Operación correcta                      |
-| `NO_RECIPIENTS`         | No hay destinatarios                    |
-| `ERROR_SENDING`         | Uno o más envíos han fallado            |
-| `INVALID_CONFIGURATION` | Configuración SMTP ausente o incorrecta |
-| `INVALID_SENDER`        | Remitente ausente o inválido            |
+| Código                  | Descripción                                        |
+| ----------------------- | -------------------------------------------------- |
+| `null`                  | Operación correcta                                 |
+| `NO_RECIPIENTS`         | No hay destinatarios principales                   |
+| `INVALID_RECIPIENTS`    | Tipos incorrectos en la colección de destinatarios |
+| `INVALID_ATTACHMENTS`   | Tipos incorrectos en la colección de adjuntos      |
+| `INVALID_CONFIGURATION` | Configuración SMTP ausente o incorrecta            |
+| `INVALID_SENDER`        | Remitente ausente o inválido                       |
+| `ERROR_SENDING`         | Uno o más envíos han fallado                       |
 
 Los códigos de error están disponibles como constantes
 públicas de `OEmailSMTP`.
@@ -345,8 +368,10 @@ a la última operación de envío.
 Los resultados se reinician al comenzar cada llamada
 a `send()`.
 
-Si la validación inicial de la configuración o del
-remitente falla, no se intenta realizar ningún envío.
+Si la validación inicial de las colecciones de
+destinatarios o adjuntos, de la configuración SMTP
+o del remitente falla, no se intenta realizar
+ningún envío.
 
 En estos casos, los arrays de resultados permanecen
 vacíos.
@@ -358,6 +383,27 @@ Un envío incorrecto tampoco garantiza que el servidor
 SMTP no haya aceptado el mensaje.
 
 El plugin no realiza reintentos automáticos.
+
+### Aceptación parcial
+
+Un servidor SMTP puede aceptar algunas direcciones
+de un mensaje y rechazar otras.
+
+PHPMailer puede transmitir el contenido a las
+direcciones aceptadas y comunicar posteriormente
+un error debido a las direcciones rechazadas.
+
+Los métodos getResultOk() y getResultError() reflejan
+el resultado de cada operación de envío asociada a un
+destinatario principal, no el estado individual de
+cada dirección del sobre SMTP.
+
+Un destinatario principal incluido en getResultError()
+puede haber recibido el mensaje si el fallo se produjo
+en una dirección CC o BCC.
+
+No se debe interpretar un resultado de error como
+garantía de ausencia de entrega.
 
 ## Seguridad y logging
 
@@ -379,6 +425,25 @@ como códigos de resultado y cantidades de destinatarios.
 Las trazas de depuración del protocolo SMTP permanecen
 desactivadas.
 
+Las credenciales SMTP deben almacenarse en la
+configuración privada de la aplicación y nunca
+publicarse en repositorios de código.
+
+Para conexiones SMTP externas se recomienda
+configurar explícitamente TLS mediante `tls`
+o `ssl`, según los requisitos del proveedor.
+
+El plugin conserva la verificación predeterminada
+de certificados de PHPMailer.
+
+Las rutas de los archivos adjuntos y el contenido
+HTML deben proceder de fuentes controladas por
+la aplicación.
+
+En producción, la aplicación debe mantener
+desactivada la exposición pública de errores
+y avisos de PHP.
+
 ## Internacionalización
 
 Los mensajes de error propios de OEmailSMTP utilizan
@@ -396,6 +461,11 @@ idioma predeterminado.
 Esta configuración no modifica el idioma global
 de PHPMailer ni el contenido de los mensajes
 de correo electrónico.
+
+## Migración
+
+Si actualizas desde la versión 3.1.0, consulta
+la [guía de migración a 4.0.0](docs/migration-4.0.md).
 
 ## Desarrollo
 

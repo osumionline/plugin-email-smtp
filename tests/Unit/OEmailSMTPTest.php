@@ -1420,7 +1420,13 @@ final class OEmailSMTPTest extends TestCase {
 				'Unused alternative.',
 				'',
 				'text/plain'
-			]
+			],
+			'html-zero-alternative' => [
+				true,
+				'0',
+				"0\r\n",
+				'multipart/alternative'
+			],
 		];
 	}
 
@@ -1481,6 +1487,13 @@ final class OEmailSMTPTest extends TestCase {
 		);
 
 		$mime = $mailer->getSentMIMEMessage();
+
+		if ($alt_message === '0') {
+			self::assertStringContainsString(
+				"\r\n\r\n0\r\n",
+				$mime
+			);
+		}
 
 		self::assertStringContainsString(
 			'Content-Type: ' . $expected_mime_type,
@@ -1750,7 +1763,7 @@ final class OEmailSMTPTest extends TestCase {
 	/**
 	 * @return array<string, array{mixed}>
 	 */
-	public static function invalidRecipientTypeProvider(): array {
+	public static function invalidCollectionElementProvider(): array {
 		return [
 			'integer' => [123],
 			'null' => [null],
@@ -1759,7 +1772,7 @@ final class OEmailSMTPTest extends TestCase {
 		];
 	}
 
-	#[DataProvider('invalidRecipientTypeProvider')]
+	#[DataProvider('invalidCollectionElementProvider')]
 	public function testSendRejectsInvalidRecipientTypes(
 		mixed $invalid_recipient
 	): void {
@@ -2030,6 +2043,42 @@ final class OEmailSMTPTest extends TestCase {
 			['recipient@example.invalid'],
 			$email->getResultError()
 		);
+
+		self::assertSame(
+			0,
+			$mailer->getTransportCalls()
+		);
+	}
+
+	#[DataProvider('invalidCollectionElementProvider')]
+	public function testSendRejectsInvalidAttachmentTypes(
+		mixed $invalid_attachment
+	): void {
+		$mailer = new CapturingMailer();
+		$email = new TestableEmailSMTP($mailer);
+
+		$email->setFrom('sender@example.invalid');
+		$email->addRecipient('recipient@example.invalid');
+		$email->setSubject('Attachment validation test');
+		$email->setMessage('<p>Test message</p>');
+
+		$email->setAttachments([
+			$invalid_attachment
+		]);
+
+		$result = $email->send();
+
+		self::assertSame(
+			[
+				'status' => 'error',
+				'mens' => 'La lista de archivos adjuntos no es válida.',
+				'code' => OEmailSMTP::INVALID_ATTACHMENTS
+			],
+			$result
+		);
+
+		self::assertSame([], $email->getResultOk());
+		self::assertSame([], $email->getResultError());
 
 		self::assertSame(
 			0,
