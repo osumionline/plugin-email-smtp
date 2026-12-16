@@ -51,9 +51,9 @@ Compatibility targets must be verified before release.
 
 | ID       | Description                       | Status      |
 | -------- | --------------------------------- | ----------- |
-| SMTP-S01 | Configurable SMTP timeouts        | Pending     |
+| SMTP-S01 | Configurable SMTP timeouts        | In progress |
 | SMTP-S02 | Secure logs and results           | Completed   |
-| SMTP-S03 | HTML and plain text messages      | In progress |
+| SMTP-S03 | HTML and plain text messages      | Completed   |
 | SMTP-S04 | Internationalization and fallback | Completed   |
 | SMTP-S05 | Configurable sender               | Completed   |
 | SMTP-S06 | Dependency modernization          | Completed   |
@@ -76,8 +76,8 @@ Compatibility targets must be verified before release.
 | 03    | Internationalization and typing         | Completed   |
 | 04    | Secure logging and send results         | Completed   |
 | 05    | Configuration and sender                | Completed   |
-| 06    | HTML, plain text and MIME               | In progress |
-| 07    | SMTP timeouts                           | Pending     |
+| 06    | HTML, plain text and MIME               | Completed   |
+| 07    | SMTP timeouts                           | In progress |
 | 08    | Recipient semantics                     | Pending     |
 | 09    | Final validation and documentation      | Pending     |
 | 10    | Release preparation and publication     | Pending     |
@@ -672,6 +672,93 @@ a plain text alternative and a file attachment.
 
 Verify that missing attachments produce sanitized
 error results without attempting transport.
+
+No additional production dependencies are required.
+
+### SMTP-D32: Message format validation
+
+Block 06 was validated successfully.
+
+All seventy tests passed in each of the four
+GitHub Actions compatibility environments.
+
+All dependency audits passed.
+
+Validation commit: bddca05.
+Workflow run: 49771894457.
+
+SMTP-S03 is completed.
+
+### SMTP-D33: Configurable SMTP timeouts
+
+Introduce two optional SMTP configuration values:
+
+- timeout.
+- timelimit.
+
+Both values default independently to 30 seconds.
+
+Both must be integers between 1 and 3600 seconds.
+
+Reject invalid values before attempting transport.
+
+Map timeout to PHPMailer::$Timeout.
+
+Map timelimit to SMTP::$Timelimit using
+PHPMailer's getSMTPInstance() method.
+
+Preserve PHPMailer's native timeout handling.
+
+Do not introduce custom production timers,
+signals, worker processes or retry mechanisms.
+
+Timeout values do not guarantee a strict
+overall send() duration.
+
+PHPMailer may temporarily increase command
+waiting limits for specific SMTP operations.
+
+The new defaults are lower than PHPMailer's
+original 300-second defaults.
+
+Applications using slow SMTP servers may
+configure higher values when necessary.
+
+### SMTP-D34: Timeout error semantics
+
+Report invalid timeout configuration using
+INVALID_CONFIGURATION.
+
+Report transport failures using ERROR_SENDING.
+
+Do not classify SMTP timeouts by parsing
+raw exception messages.
+
+Preserve sanitized results and operational logs.
+
+Do not retry failed or uncertain send operations.
+
+### SMTP-D35: Timeout regression tests
+
+Verify default and customized timeout values
+using simulated PHPMailer transport.
+
+Verify invalid timeout types and ranges.
+
+Extend the local SMTP fixture with delayed
+and stalled greeting scenarios.
+
+Verify successful delivery to a server responding
+within the configured waiting limits.
+
+Verify failure when the server does not respond
+within the configured command waiting limit.
+
+Use monotonic timing and tolerant assertions
+to reduce timing-related CI instability.
+
+Ensure fixture processes and temporary files
+are removed after every test.
 
 No additional production dependencies are required.
 

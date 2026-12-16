@@ -68,6 +68,26 @@ function handleSmtpSession(
 	$sender = '';
 	$recipients = [];
 
+	if (
+		$mode === 'delay-greeting' ||
+		$mode === 'stall-greeting'
+	) {
+		writeFixtureFile(
+			$directory . '/greeting-delayed',
+			'1'
+		);
+	}
+
+	if ($mode === 'delay-greeting') {
+		usleep(250_000);
+	}
+
+	if ($mode === 'stall-greeting') {
+		sleep(8);
+
+		return;
+	}
+
 	replySmtp(
 		$connection,
 		'220 localhost SMTP test fixture'
@@ -302,7 +322,13 @@ if (
 	!is_dir($directory) ||
 	!in_array(
 		$mode,
-		['accept', 'reject-auth', 'accept-no-auth'],
+		[
+			'accept',
+			'reject-auth',
+			'accept-no-auth',
+			'delay-greeting',
+			'stall-greeting'
+		],
 		true
 	)
 ) {

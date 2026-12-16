@@ -15,6 +15,10 @@ use PHPMailer\PHPMailer\Exception as MailerException;
 class OEmailSMTP {
 	private const string DEFAULT_LANGUAGE = 'en';
 
+	private const int DEFAULT_SMTP_TIMEOUT = 30;
+	private const int DEFAULT_SMTP_TIMELIMIT = 30;
+	private const int MAX_SMTP_TIMEOUT = 3600;
+
 	public const string NO_RECIPIENTS = 'NO_RECIPIENTS';
 	public const string ERROR_SENDING = 'ERROR_SENDING';
 	public const string INVALID_CONFIGURATION = 'INVALID_CONFIGURATION';
@@ -459,7 +463,9 @@ class OEmailSMTP {
 	 *     secure: string,
 	 *     auth: bool,
 	 *     user: string,
-	 *     pass: string
+	 *     pass: string,
+	 *     timeout: int,
+	 *     timelimit: int
 	 * }|null
 	 */
 	private function getValidatedSmtpConfig(): ?array {
@@ -484,6 +490,14 @@ class OEmailSMTP {
 		$pass = array_key_exists('pass', $data)
 			? $data['pass']
 			: '';
+
+		$timeout = array_key_exists('timeout', $data)
+			? $data['timeout']
+			: self::DEFAULT_SMTP_TIMEOUT;
+
+		$timelimit = array_key_exists('timelimit', $data)
+			? $data['timelimit']
+			: self::DEFAULT_SMTP_TIMELIMIT;
 
 		if (
 			!is_string($host) ||
@@ -548,13 +562,31 @@ class OEmailSMTP {
 			return null;
 		}
 
+		if (
+			!is_int($timeout) ||
+			$timeout < 1 ||
+			$timeout > self::MAX_SMTP_TIMEOUT
+		) {
+			return null;
+		}
+
+		if (
+			!is_int($timelimit) ||
+			$timelimit < 1 ||
+			$timelimit > self::MAX_SMTP_TIMEOUT
+		) {
+			return null;
+		}
+
 		return [
 			'host' => $host,
 			'port' => $port,
 			'secure' => $secure,
 			'auth' => $auth,
 			'user' => $auth ? $user : '',
-			'pass' => $auth ? $pass : ''
+			'pass' => $auth ? $pass : '',
+			'timeout' => $timeout,
+			'timelimit' => $timelimit
 		];
 	}
 
@@ -723,6 +755,10 @@ class OEmailSMTP {
 				$mail->SMTPAuth = $smtp_config['auth'];
 				$mail->Username = $smtp_config['user'];
 				$mail->Password = $smtp_config['pass'];
+				$mail->Timeout = $smtp_config['timeout'];
+
+				$mail->getSMTPInstance()->Timelimit =
+					$smtp_config['timelimit'];
 
 				if ($this->getFromName() === null) {
 					$mail->setFrom(

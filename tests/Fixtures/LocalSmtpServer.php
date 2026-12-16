@@ -23,7 +23,13 @@ final class LocalSmtpServer {
 		if (
 			!in_array(
 				$mode,
-				['accept', 'reject-auth', 'accept-no-auth'],
+				[
+					'accept',
+					'reject-auth',
+					'accept-no-auth',
+					'delay-greeting',
+					'stall-greeting'
+				],
 				true
 			)
 		) {
@@ -188,6 +194,18 @@ final class LocalSmtpServer {
 		);
 	}
 
+	/**
+	 * Check whether the delayed greeting scenario
+	 * was reached by the SMTP fixture.
+	 *
+	 * @return bool
+	 */
+	public function wasGreetingDelayed(): bool {
+		return is_file(
+			$this->directory . '/greeting-delayed'
+		);
+	}
+
 	public function stop(): void {
 		if (is_resource($this->process)) {
 			$status = proc_get_status(
@@ -208,7 +226,8 @@ final class LocalSmtpServer {
 			'ready.tmp',
 			'message.json',
 			'auth-rejected',
-			'server.log'
+			'server.log',
+			'greeting-delayed',
 		];
 
 		foreach ($files as $file) {

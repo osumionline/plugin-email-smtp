@@ -21,22 +21,26 @@ La configuración SMTP se establece en el archivo
 			"user": "smtp-user",
 			"pass": "smtp-password",
 			"from": "notifications@example.com",
-			"from_name": "Example application"
+			"from_name": "Example application",
+			"timeout": 30,
+			"timelimit": 30
 		}
 	}
 }
 ```
 
-| Propiedad   | Tipo        | Descripción                                       |
-| ----------- | ----------- | ------------------------------------------------- |
-| `host`      | string      | Servidor SMTP.                                    |
-| `port`      | int         | Puerto entre 1 y 65535.                           |
-| `secure`    | string      | `tls`, `ssl` o cadena vacía.                      |
-| `auth`      | bool        | Autenticación SMTP. Por defecto, `true`.          |
-| `user`      | string      | Usuario SMTP. Obligatorio si `auth` es `true`.    |
-| `pass`      | string      | Contraseña SMTP. Obligatoria si `auth` es `true`. |
-| `from`      | string      | Remitente específico del plugin. Opcional.        |
-| `from_name` | string/null | Nombre del remitente. Opcional.                   |
+| Propiedad   | Tipo        | Descripción                                                    |
+| ----------- | ----------- | -------------------------------------------------------------- |
+| `host`      | string      | Servidor SMTP.                                                 |
+| `port`      | int         | Puerto entre 1 y 65535.                                        |
+| `secure`    | string      | `tls`, `ssl` o cadena vacía.                                   |
+| `auth`      | bool        | Autenticación SMTP. Por defecto, `true`.                       |
+| `user`      | string      | Usuario SMTP. Obligatorio si `auth` es `true`.                 |
+| `pass`      | string      | Contraseña SMTP. Obligatoria si `auth` es `true`.              |
+| `from`      | string      | Remitente específico del plugin. Opcional.                     |
+| `from_name` | string/null | Nombre del remitente. Opcional.                                |
+| `timeout`   | int         | Timeout de conexión y stream SMTP. Por defecto, 30 segundos.   |
+| `timelimit` | int         | Tiempo de espera de respuestas SMTP. Por defecto, 30 segundos. |
 
 Los valores de configuración deben utilizar los
 tipos JSON correspondientes.
@@ -48,6 +52,54 @@ El valor vacío de `secure` conserva el comportamiento
 automático de negociación TLS de PHPMailer.
 
 Se recomienda utilizar TLS en conexiones SMTP externas.
+
+### Timeouts SMTP
+
+El plugin admite dos parámetros opcionales para
+controlar las esperas del transporte SMTP:
+
+```json
+{
+	"timeout": 10,
+	"timelimit": 15
+}
+```
+
+Ambos parámetros se expresan en segundos y deben
+ser números enteros entre 1 y 3600.
+
+Si no se especifican, se utiliza un valor
+predeterminado de 30 segundos para cada uno.
+
+`timeout` se traslada a PHPMailer::$Timeout y
+controla la apertura de la conexión y las esperas
+del stream SMTP.
+
+`timelimit` se traslada a SMTP::$Timelimit y
+controla la espera de respuestas SMTP.
+
+Estos valores no representan un límite estricto
+para la duración total de send().
+
+La duración total depende del número de destinatarios,
+servidores configurados y operaciones SMTP realizadas.
+
+PHPMailer puede aplicar límites específicos a
+determinadas operaciones, como la confirmación
+final del comando DATA.
+
+El plugin no implementa temporizadores globales
+ni reintentos automáticos.
+
+Los fallos de transporte provocados por timeouts
+devuelven el código ERROR_SENDING.
+
+Los servidores SMTP lentos pueden necesitar valores
+superiores a los predeterminados.
+
+Para recuperar los valores predeterminados originales
+de PHPMailer, se pueden configurar ambos parámetros
+a 300 segundos.
 
 ### Remitente
 

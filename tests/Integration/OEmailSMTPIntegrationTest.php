@@ -90,9 +90,15 @@ final class OEmailSMTPIntegrationTest extends TestCase {
 		$this->base_dir = null;
 	}
 
+	/**
+	 * Create an email instance connected to the local
+	 * SMTP integration fixture.
+	 */
 	private function createEmail(
 		string $mode = 'accept',
-		string $log_level = 'ERROR'
+		string $log_level = 'ERROR',
+		?int $timeout = null,
+		?int $timelimit = null
 	): OEmailSMTP {
 		$this->server = new LocalSmtpServer($mode);
 
@@ -139,6 +145,16 @@ final class OEmailSMTPIntegrationTest extends TestCase {
 				$config_data['plugins']['email_smtp']['user'],
 				$config_data['plugins']['email_smtp']['pass']
 			);
+		}
+
+		if ($timeout !== null) {
+			$config_data['plugins']['email_smtp']['timeout'] =
+				$timeout;
+		}
+
+		if ($timelimit !== null) {
+			$config_data['plugins']['email_smtp']['timelimit'] =
+				$timelimit;
 		}
 
 		$config_json = json_encode(
@@ -618,6 +634,117 @@ final class OEmailSMTPIntegrationTest extends TestCase {
 		self::assertStringNotContainsString(
 			$attachment_path,
 			$mime
+		);
+	}
+
+	public function testSendSucceedsWithDelayedGreeting(): void {
+		$email = $this->createEmail(
+			mode: 'delay-greeting',
+			timeout: 3,
+			timelimit: 3
+		);
+
+		$result = $email->send();
+
+		self::assertSame(
+			[
+				'status' => 'ok',
+				'mens' => '',
+				'code' => null
+			],
+			$result
+		);
+
+		self::assertNotNull($this->server);
+
+		self::assertTrue(
+			$this->server->wasGreetingDelayed()
+		);
+
+		self::assertNotNull(
+			$this->server->getCapturedMessage()
+		);
+
+		self::assertSame(
+			['recipient@example.invalid'],
+			$email->getResultOk()
+		);
+
+		self::assertSame(
+			[],
+			$email->getResultError()
+		);
+	}
+
+	public function testSendFailsWhenGreetingExceedsTimelimit(): void {
+		$email = $this->createEmail(
+			mode: 'stall-greeting',
+			timeout: 4,
+			timelimit: 1
+		);
+
+		global $core;
+
+		$smtp_data = $core->config->getPluginConfig(
+			'email_smtp'
+		);
+
+		self::assertIsArray($smtp_data);
+
+		self::assertSame(
+			4,
+			$smtp_data['timeout'] ?? null
+		);
+
+		self::assertSame(
+			1,
+			$smtp_data['timelimit'] ?? null
+		);
+
+		$started_at = hrtime(true);
+
+		$result = $email->send();
+
+		$elapsed_seconds =
+			(hrtime(true) - $started_at) / 1_000_000_000;
+
+		self::assertSame(
+			[
+				'status' => 'error',
+				'mens' => 'Error al enviar email.',
+				'code' => OEmailSMTP::ERROR_SENDING
+			],
+			$result
+		);
+
+		self::assertNotNull($this->server);
+
+		self::assertTrue(
+			$this->server->wasGreetingDelayed()
+		);
+
+		self::assertNull(
+			$this->server->getCapturedMessage()
+		);
+
+		self::assertSame(
+			[],
+			$email->getResultOk()
+		);
+
+		self::assertSame(
+			['recipient@example.invalid'],
+			$email->getResultError()
+		);
+
+		self::assertGreaterThanOrEqual(
+			0.7,
+			$elapsed_seconds
+		);
+
+		self::assertLessThan(
+			6.5,
+			$elapsed_seconds
 		);
 	}
 }

@@ -907,7 +907,7 @@ final class OEmailSMTPTest extends TestCase {
 	 * @return array<string, array{array<string, mixed>|null}>
 	 */
 	public static function invalidConfigProvider(): array {
-		return [
+		$cases = [
 			'missing-config' => [
 				null
 			],
@@ -1011,6 +1011,28 @@ final class OEmailSMTPTest extends TestCase {
 				)
 			]
 		];
+
+		$invalid_values = [
+			'zero' => 0,
+			'negative' => -1,
+			'above-maximum' => 3601,
+			'string' => '10',
+			'null' => null,
+			'float' => 1.5
+		];
+
+		foreach (['timeout', 'timelimit'] as $field) {
+			foreach ($invalid_values as $name => $value) {
+				$cases[$field . '-' . $name] = [
+					array_replace(
+						self::SMTP_CONFIG,
+						[$field => $value]
+					)
+				];
+			}
+		}
+
+		return $cases;
 	}
 
 	#[DataProvider('invalidConfigProvider')]
@@ -1587,6 +1609,98 @@ final class OEmailSMTPTest extends TestCase {
 		self::assertStringNotContainsString(
 			$missing_path,
 			$content
+		);
+	}
+
+	/**
+	 * @return array<string, array{
+	 *     array<string, int>,
+	 *     int,
+	 *     int
+	 * }>
+	 */
+	public static function timeoutConfigProvider(): array {
+		return [
+			'defaults' => [
+				[],
+				30,
+				30
+			],
+			'custom-timeout' => [
+				['timeout' => 10],
+				10,
+				30
+			],
+			'custom-timelimit' => [
+				['timelimit' => 15],
+				30,
+				15
+			],
+			'custom-both' => [
+				[
+					'timeout' => 1,
+					'timelimit' => 5
+				],
+				1,
+				5
+			],
+			'maximum-values' => [
+				[
+					'timeout' => 3600,
+					'timelimit' => 3600
+				],
+				3600,
+				3600
+			]
+		];
+	}
+
+	#[DataProvider('timeoutConfigProvider')]
+	public function testSendConfiguresTimeouts(
+		array $overrides,
+		int $expected_timeout,
+		int $expected_timelimit
+	): void {
+		$this->configureCore(
+			'es',
+			array_replace(
+				self::SMTP_CONFIG,
+				$overrides
+			),
+			'sender@example.invalid'
+		);
+
+		$mailer = new CapturingMailer();
+		$email = new TestableEmailSMTP($mailer);
+
+		$email->addRecipient('recipient@example.invalid');
+		$email->setSubject('Timeout configuration test');
+		$email->setMessage('<p>Test message</p>');
+
+		$result = $email->send();
+
+		self::assertSame(
+			[
+				'status' => 'ok',
+				'mens' => '',
+				'code' => null
+			],
+			$result
+		);
+
+		self::assertSame(
+			$expected_timeout,
+			$mailer->Timeout
+		);
+
+		self::assertSame(
+			$expected_timelimit,
+			$mailer->getSMTPInstance()->Timelimit
+		);
+
+		self::assertSame(
+			1,
+			$mailer->getTransportCalls()
 		);
 	}
 }
