@@ -9,6 +9,7 @@ use PHPUnit\Framework\TestCase;
 use Osumi\OsumiFramework\Plugins\Tests\Fixtures\CapturingMailer;
 use Osumi\OsumiFramework\Plugins\Tests\Fixtures\TestableEmailSMTP;
 use PHPMailer\PHPMailer\Exception;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 final class OEmailSMTPTest extends TestCase {
 	private bool $had_core = false;
@@ -25,13 +26,32 @@ final class OEmailSMTPTest extends TestCase {
 
 		$this->previous_core = $GLOBALS['core'] ?? null;
 
-		$config = new class {
+		$this->configureCore('es');
+
+		$this->email = new OEmailSMTP();
+	}
+
+	/**
+	 * Configure a lightweight OFW fixture.
+	 *
+	 * @param string $language Application language.
+	 * @return void
+	 */
+	private function configureCore(
+		string $language
+	): void {
+		$config = new class($language) {
+			public function __construct(
+				private readonly string $language
+			) {
+			}
+
 			public function getLog(string $key): string {
 				return 'ERROR';
 			}
 
 			public function getLang(): string {
-				return 'es';
+				return $this->language;
 			}
 
 			/**
@@ -57,8 +77,6 @@ final class OEmailSMTPTest extends TestCase {
 		$GLOBALS['core'] = (object) [
 			'config' => $config
 		];
-
-		$this->email = new OEmailSMTP();
 	}
 
 	protected function tearDown(): void {
@@ -427,6 +445,54 @@ final class OEmailSMTPTest extends TestCase {
 			1,
 			$mailer->getTransportCalls()
 		);
+
+		self::assertStringStartsWith(
+			'Error al enviar email',
+			$result['mens']
+		);
+	}
+
+	public function testSendExceptionUsesEnglishLanguage(): void {
+		$this->configureCore('en-GB');
+
+		$mailer = new CapturingMailer(
+			true,
+			new Exception('Simulated transport failure.')
+		);
+
+		$email = new TestableEmailSMTP($mailer);
+
+		$email->setFrom('sender@example.invalid');
+		$email->addRecipient('recipient@example.invalid');
+		$email->setSubject('Test subject');
+		$email->setMessage('<p>Test message</p>');
+
+		$result = $email->send();
+
+		self::assertSame(
+			'error',
+			$result['status']
+		);
+
+		self::assertStringStartsWith(
+			'Error sending the email',
+			$result['mens']
+		);
+
+		self::assertSame(
+			[],
+			$email->getResultOk()
+		);
+
+		self::assertSame(
+			['recipient@example.invalid'],
+			$email->getResultError()
+		);
+
+		self::assertSame(
+			1,
+			$mailer->getTransportCalls()
+		);
 	}
 
 	public function testSendContinuesAfterTransportException(): void {
@@ -475,6 +541,80 @@ final class OEmailSMTPTest extends TestCase {
 		self::assertSame(
 			1,
 			$successful_mailer->getTransportCalls()
+		);
+	}
+
+	/**
+	 * @return array<string, array{string, string}>
+	 */
+	public static function languageProvider(): array {
+		return [
+			'spanish' => [
+				'es',
+				'¡No hay destinatarios!'
+			],
+			'spanish-region' => [
+				'es-ES',
+				'¡No hay destinatarios!'
+			],
+			'spanish-uppercase-underscore' => [
+				' ES_es ',
+				'¡No hay destinatarios!'
+			],
+			'english' => [
+				'en',
+				'There are no recipients!'
+			],
+			'english-region' => [
+				'en-GB',
+				'There are no recipients!'
+			],
+			'english-uppercase-underscore' => [
+				'EN_us',
+				'There are no recipients!'
+			],
+			'unsupported-basque' => [
+				'eu',
+				'There are no recipients!'
+			],
+			'unsupported-french' => [
+				'fr-FR',
+				'There are no recipients!'
+			],
+			'empty-language' => [
+				'',
+				'There are no recipients!'
+			]
+		];
+	}
+
+	#[DataProvider('languageProvider')]
+	public function testSendWithoutRecipientsUsesConfiguredLanguage(
+		string $language,
+		string $expected_message
+	): void {
+		$this->configureCore($language);
+
+		$email = new TestableEmailSMTP();
+
+		$result = $email->send();
+
+		self::assertSame(
+			[
+				'status' => 'error',
+				'mens' => $expected_message
+			],
+			$result
+		);
+
+		self::assertSame(
+			[],
+			$email->getResultOk()
+		);
+
+		self::assertSame(
+			[],
+			$email->getResultError()
 		);
 	}
 }

@@ -57,6 +57,24 @@ $usuarios_correctos = $email->getResultOk();
 $usuarios_error = $email->getResultError();
 ```
 
+## Internacionalización
+
+Los mensajes de error propios de OEmailSMTP utilizan
+el idioma configurado en OConfig mediante la
+propiedad `lang`.
+
+Actualmente se admiten español (`es`) e inglés (`en`).
+
+También se reconocen variantes regionales como
+`es-ES`, `es_ES`, `en-GB` y `en_US`.
+
+Los idiomas no soportados utilizan el inglés como
+idioma predeterminado.
+
+Esta configuración no modifica el idioma global
+de PHPMailer ni el contenido de los mensajes
+de correo electrónico.
+
 ## Desarrollo
 
 Requisitos para el desarrollo del plugin:

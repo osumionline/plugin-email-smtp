@@ -1,4 +1,6 @@
-<?php declare(strict_types=1);
+<?php
+
+declare(strict_types=1);
 
 namespace Osumi\OsumiFramework\Plugins;
 
@@ -9,57 +11,89 @@ use PHPMailer\PHPMailer\PHPMailer;
  * Utility class to send emails using SMTP
  */
 class OEmailSMTP {
-	private bool    $debug        = false;
-	private ?Olog   $l            = null;
-	private string  $lang         = 'es';
-	private array   $smtp_data    = [];
-	private array   $recipients   = [];
-	private ?string $cc           = null;
-	private ?string $bcc          = null;
-	private string  $subject      = '';
-	private string  $message      = '';
-	private bool    $is_html      = true;
-	private string  $from         = '';
-	private ?string $from_name    = null;
-	private array   $attachments  = [];
-	private array   $result_ok    = [];
-	private array   $result_error = [];
-	private array   $errors       = [
-		'es' => ['NO_RECIPIENTS' => '¡No hay destinatarios!', 'ERROR_SENDING' => 'Error al enviar email a: '],
-		'es' => ['NO_RECIPIENTS' => 'There are no recipients!', 'ERROR_SENDING' => 'Error sending the email to: '],
+	private const string DEFAULT_LANGUAGE = 'en';
+
+	private const string NO_RECIPIENTS = 'NO_RECIPIENTS';
+	private const string ERROR_SENDING = 'ERROR_SENDING';
+
+	private const array ERRORS = [
+		'es' => [
+			self::NO_RECIPIENTS => '¡No hay destinatarios!',
+			self::ERROR_SENDING => 'Error al enviar email a: '
+		],
+		'en' => [
+			self::NO_RECIPIENTS => 'There are no recipients!',
+			self::ERROR_SENDING => 'Error sending the email to: '
+		]
 	];
 
+	private bool $debug = false;
+	private ?OLog $l = null;
+	private string $lang = self::DEFAULT_LANGUAGE;
+
+	/** @var array<string, mixed> */
+	private array $smtp_data = [];
+
+	/** @var array<array-key, string> */
+	private array $recipients = [];
+
+	private ?string $cc = null;
+	private ?string $bcc = null;
+	private string $subject = '';
+	private string $message = '';
+	private bool $is_html = true;
+	private string $from = '';
+	private ?string $from_name = null;
+
+	/** @var array<array-key, string> */
+	private array $attachments = [];
+
+	/** @var array<array-key, string> */
+	private array $result_ok = [];
+
+	/** @var array<array-key, string> */
+	private array $result_error = [];
+
 	/**
-	 * Load debugger, SMTP configuration and application language on startup
+	 * Load the logger, SMTP configuration and application
+	 * language on startup.
 	 */
-	function __construct() {
+	public function __construct() {
 		global $core;
-		$this->debug = ($core->config->getLog('level') == 'ALL');
+
+		$this->debug = (
+			$core->config->getLog('level') === 'ALL'
+		);
+
 		if ($this->debug) {
 			$this->l = new OLog();
 		}
-		$this->lang = $core->config->getLang();
-		$this->smtp_data = $core->config->getPluginConfig('email_smtp');
+
+		$this->lang = $this->normalizeLanguage(
+			$core->config->getLang()
+		);
+
+		$this->smtp_data = $core->config->getPluginConfig(
+			'email_smtp'
+		);
 	}
 
 	/**
-	 * Logs internal information of the class
+	 * Log internal plugin information.
 	 *
-	 * @param string $str String to be logged
-	 *
+	 * @param string $str Message to log.
 	 * @return void
 	 */
 	private function log(string $str): void {
-		if ($this->debug) {
+		if ($this->debug && $this->l !== null) {
 			$this->l->debug($str);
 		}
 	}
 
 	/**
-	 * Set email recipient list
+	 * Set the primary email recipients.
 	 *
-	 * @param array $r Array of recipient emails
-	 *
+	 * @param array<array-key, string> $r Recipient addresses.
 	 * @return void
 	 */
 	public function setRecipients(array $r): void {
@@ -67,9 +101,9 @@ class OEmailSMTP {
 	}
 
 	/**
-	 * Get email recipient list
+	 * Get the primary email recipients.
 	 *
-	 * @return array Array of recipient emails
+	 * @return array<array-key, string> Recipient addresses.
 	 */
 	public function getRecipients(): array {
 		return $this->recipients;
@@ -98,9 +132,9 @@ class OEmailSMTP {
 	}
 
 	/**
-	 * Get emails CC copy recipient
+	 * Get the carbon copy recipient.
 	 *
-	 * @return string Emails CC copy recipient
+	 * @return string|null Carbon copy recipient address.
 	 */
 	public function getCC(): ?string {
 		return $this->cc;
@@ -118,9 +152,9 @@ class OEmailSMTP {
 	}
 
 	/**
-	 * Get emails BCC copy recipient
+	 * Get the blind carbon copy recipient.
 	 *
-	 * @return string Emails BCC copy recipient
+	 * @return string|null Blind carbon copy recipient address.
 	 */
 	public function getBCC(): ?string {
 		return $this->bcc;
@@ -187,12 +221,12 @@ class OEmailSMTP {
 	}
 
 	/**
-	 * Set emails sender address and name
+	 * Set the sender address and optionally the sender name.
 	 *
-	 * @param string $f Senders email address
+	 * A null name preserves the previously configured name.
 	 *
-	 * @param string | null $name Senders full name
-	 *
+	 * @param string $f Sender address.
+	 * @param string|null $name Sender name.
 	 * @return void
 	 */
 	public function setFrom(string $f, string | null $name = null): void {
@@ -223,19 +257,18 @@ class OEmailSMTP {
 	}
 
 	/**
-	 * Get senders full name
+	 * Get the sender name.
 	 *
-	 * @return string Senders full name
+	 * @return string|null Sender name.
 	 */
 	public function getFromName(): ?string {
 		return $this->from_name;
 	}
 
 	/**
-	 * Set list of filenames/paths to be attached to the email
+	 * Set the paths of files to attach to the email.
 	 *
-	 * @param array $a List of filenames/paths to be attached
-	 *
+	 * @param array<array-key, string> $a Attachment paths.
 	 * @return void
 	 */
 	public function setAttachments(array $a): void {
@@ -243,28 +276,28 @@ class OEmailSMTP {
 	}
 
 	/**
-	 * Get list of filenames/paths to be attached to the email
+	 * Get the configured attachment paths.
 	 *
-	 * @return array List of filenames/paths to be attached
+	 * @return array<array-key, string> Attachment paths.
 	 */
 	public function getAttachments(): array {
 		return $this->attachments;
 	}
 
 	/**
-	 * Add filename/path to be attached to the email
+	 * Add a file path to the attachment collection.
 	 *
-	 * @param string $a Name/path of the file to be attached
+	 * @param string $a Attachment path.
+	 * @return void
 	 */
 	public function addAttachment(string $a): void {
 		$this->attachments[] = $a;
 	}
 
 	/**
-	 * Set list of recipients that got the email correctly
+	 * Set the addresses associated with successful sends.
 	 *
-	 * @param array $ro List of recipients
-	 *
+	 * @param array<array-key, string> $ro Recipient addresses.
 	 * @return void
 	 */
 	public function setResultOk(array $ro): void {
@@ -272,19 +305,21 @@ class OEmailSMTP {
 	}
 
 	/**
-	 * Get list of recipients that got the email correctly
+	 * Get the addresses associated with successful sends.
 	 *
-	 * @return array List of recipients
+	 * A successful send does not guarantee final delivery
+	 * to the recipient's mailbox.
+	 *
+	 * @return array<array-key, string> Recipient addresses.
 	 */
 	public function getResultOk(): array {
 		return $this->result_ok;
 	}
 
 	/**
-	 * Add recipient to the list that got the email correctly
+	 * Record a recipient associated with a successful send.
 	 *
-	 * @param string $ro Email address of the recipient
-	 *
+	 * @param string $ro Recipient address.
 	 * @return void
 	 */
 	public function addResultOk(string $ro): void {
@@ -292,10 +327,9 @@ class OEmailSMTP {
 	}
 
 	/**
-	 * Set list of recipients that didn't get the email because of an error
+	 * Set the addresses associated with failed sends.
 	 *
-	 * @param array List of recipients
-	 *
+	 * @param array<array-key, string> $re Recipient addresses.
 	 * @return void
 	 */
 	public function setResultError(array $re): void {
@@ -303,19 +337,21 @@ class OEmailSMTP {
 	}
 
 	/**
-	 * Get list of recipients that didn't get the email because of an error
+	 * Get the addresses associated with failed sends.
 	 *
-	 * @return array List of recipients
+	 * A reported failure does not guarantee that the
+	 * message was never accepted by the SMTP server.
+	 *
+	 * @return array<array-key, string> Recipient addresses.
 	 */
 	public function getResultError(): array {
 		return $this->result_error;
 	}
 
 	/**
-	 * Add recipient to the list that didn't get the email because of an error
+	 * Record a recipient associated with a failed send.
 	 *
-	 * @param string $ro Email address of the recipient
-	 *
+	 * @param string $re Recipient address.
 	 * @return void
 	 */
 	public function addResultError(string $re): void {
@@ -323,16 +359,42 @@ class OEmailSMTP {
 	}
 
 	/**
-	 * Get localized error message
+	 * Normalize the configured language to a supported
+	 * primary language code.
 	 *
-	 * @param string $key Key code of the requested message
+	 * Unsupported languages fall back to English.
 	 *
-	 * @return string Requested localized error message
+	 * @param string $language Application language code.
+	 * @return string Supported language code.
+	 */
+	private function normalizeLanguage(
+		string $language
+	): string {
+		$normalized = strtolower(trim($language));
+
+		$normalized = str_replace(
+			'_',
+			'-',
+			$normalized
+		);
+
+		$primary = explode('-', $normalized, 2)[0];
+
+		return array_key_exists($primary, self::ERRORS)
+			? $primary
+			: self::DEFAULT_LANGUAGE;
+	}
+
+	/**
+	 * Get a localized plugin error message.
+	 *
+	 * @param string $key Internal error message code.
+	 * @return string Localized error message.
 	 */
 	private function getErrorMessage(string $key): string {
-		return $this->errors[$this->lang][$key];
+		return self::ERRORS[$this->lang][$key];
 	}
-	
+
 	/**
 	 * Create a new PHPMailer instance with exceptions enabled.
 	 *
@@ -343,21 +405,20 @@ class OEmailSMTP {
 	}
 
 	/**
-	 * Send email
+	 * Send an email independently to each primary recipient.
 	 *
-	 * @return array Status information array (ok/error) and error message (if any)
+	 * @return array{status: 'ok'|'error', mens: string}
 	 */
-	public function send() {
-		$ret = ['status'=>'ok','mens'=>''];
+	public function send(): array {
+		$ret = ['status' => 'ok', 'mens' => ''];
 
 		// If there are no recipients, return error
-		if (count($this->getRecipients())==0) {
+		if (count($this->getRecipients()) == 0) {
 			$ret['status'] = 'error';
-			$ret['mens'] = $this->getErrorMessage('NO_RECIPIENTS');
-		}
-		else {
+			$ret['mens'] = $this->getErrorMessage(self::NO_RECIPIENTS);
+		} else {
 			$list = $this->getRecipients();
-			$this->log('[OEmailSMTP] - Sending emails to '.count($list).' addresses.');
+			$this->log('[OEmailSMTP] - Sending emails to ' . count($list) . ' addresses.');
 
 			foreach ($list as $item) {
 				try {
@@ -373,8 +434,7 @@ class OEmailSMTP {
 					$mail->Password = $this->smtp_data['pass'];
 					if (is_null($this->getFromName())) {
 						$mail->setFrom($this->getFrom());
-					}
-					else {
+					} else {
 						$mail->setFrom($this->getFrom(), $this->getFromName());
 					}
 					if (!is_null($this->getCC())) {
@@ -387,7 +447,7 @@ class OEmailSMTP {
 					$mail->Subject = $this->getSubject();
 					$mail->msgHTML($this->getMessage());
 
-					if (count($this->attachments)>0) {
+					if (count($this->attachments) > 0) {
 						foreach ($this->attachments as $attachment) {
 							$mail->addAttachment($attachment);
 						}
@@ -395,20 +455,18 @@ class OEmailSMTP {
 
 					if ($mail->send()) {
 						$this->addResultOk($item);
-						$this->log('Email sent to: '.$item);
-					}
-					else {
+						$this->log('Email sent to: ' . $item);
+					} else {
 						$this->addResultError($item);
 						$ret['status'] = 'error';
-						$ret['mens'] .= $this->getErrorMessage('ERROR_SENDING').$item.' - ';
-						$this->log('Error sending email to: '.$item);
+						$ret['mens'] .= $this->getErrorMessage(self::ERROR_SENDING) . $item . ' - ';
+						$this->log('Error sending email to: ' . $item);
 					}
-				}
-				catch (\Exception $e) {
+				} catch (\Exception $e) {
 					$this->addResultError($item);
 					$ret['status'] = 'error';
-					$ret['mens'] .= $this->getErrorMessage('ERROR_SENDING').$item.' - Error: '.$e->getMessage();
-					$this->log('Error sending email to: "'.$item.'": '.$e->getMessage());
+					$ret['mens'] .= $this->getErrorMessage(self::ERROR_SENDING) . $item . ' - Error: ' . $e->getMessage();
+					$this->log('Error sending email to: "' . $item . '": ' . $e->getMessage());
 				}
 
 				$mail = null;

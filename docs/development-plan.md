@@ -54,13 +54,13 @@ Compatibility targets must be verified before release.
 | SMTP-S01 | Configurable SMTP timeouts        | Pending     |
 | SMTP-S02 | Secure logs and results           | Pending     |
 | SMTP-S03 | HTML and plain text messages      | Pending     |
-| SMTP-S04 | Internationalization and fallback | Pending     |
+| SMTP-S04 | Internationalization and fallback | In progress |
 | SMTP-S05 | Configurable sender               | Pending     |
-| SMTP-S06 | Dependency modernization          | In progress |
+| SMTP-S06 | Dependency modernization          | Completed   |
 | SMTP-S07 | Automated tests and CI            | Completed   |
 | SMTP-S08 | Configuration validation          | Pending     |
 | SMTP-S09 | Send state and results            | Pending     |
-| SMTP-S10 | Strict typing and API consistency | Pending     |
+| SMTP-S10 | Strict typing and API consistency | In progress |
 | SMTP-S11 | Recipient, CC and BCC semantics   | Pending     |
 
 ## 6. Implementation roadmap
@@ -72,8 +72,8 @@ Compatibility targets must be verified before release.
 | 01.2a | Simulated PHPMailer transport           | Completed   |
 | 01.2b | Local SMTP integration fixture          | Completed   |
 | 01.3  | GitHub Actions                          | Completed   |
-| 02    | Dependency compatibility validation     | In progress |
-| 03    | Internationalization and typing         | Pending     |
+| 02    | Dependency compatibility validation     | Completed   |
+| 03    | Internationalization and typing         | In progress |
 | 04    | Secure logging and send results         | Pending     |
 | 05    | Configuration and sender                | Pending     |
 | 06    | HTML, plain text and MIME               | Pending     |
@@ -338,6 +338,76 @@ is necessary and document its precedence if added.
 
 Do not duplicate existing framework functionality
 without a justified integration requirement.
+
+### SMTP-D15: Dependency compatibility validation
+
+Block 02 was validated successfully.
+
+All four GitHub Actions matrix jobs passed:
+
+- PHP 8.5 with lowest dependencies.
+- PHP 8.5 with latest dependencies.
+- PHP 8.6 with lowest dependencies.
+- PHP 8.6 with latest dependencies.
+
+Each environment passed fifteen tests, including
+three integration tests using real OFW components.
+
+All dependency audits passed.
+
+Validation commit: c14f93b.
+Workflow run: 49749887660.
+
+SMTP-S06 is completed.
+
+### SMTP-D16: Internationalization
+
+Support Spanish and English plugin error messages.
+
+Normalize the configured application language by:
+
+- Removing surrounding whitespace.
+- Converting the language code to lowercase.
+- Normalizing underscore separators to hyphens.
+- Selecting the primary language code.
+
+Unsupported and empty language codes fall back
+to English.
+
+Keep plugin translations in a typed class constant.
+
+Do not introduce a separate translation dependency
+or modify PHPMailer's global language configuration.
+
+### SMTP-D17: Strict typing and API consistency
+
+Use typed constants for internal error identifiers
+and translation messages.
+
+Declare an explicit array return type for send().
+
+Preserve the existing send result structure:
+
+- status: ok or error.
+- mens: string.
+
+Preserve existing public parameter names to maintain
+compatibility with named arguments.
+
+Document nullable values and array element types
+accurately.
+
+Do not introduce stricter runtime validation of
+recipient or attachment collections in this block.
+
+Document that successful SMTP sends do not guarantee
+final mailbox delivery.
+
+The new send() return type may require changes in
+external subclasses overriding that method.
+
+Account for this when determining the next
+major release and migration documentation.
 
 ## 10. References
 
