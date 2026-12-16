@@ -747,4 +747,91 @@ final class OEmailSMTPIntegrationTest extends TestCase {
 			$elapsed_seconds
 		);
 	}
+
+	/**
+	 * @return array<string, array{
+	 *     string,
+	 *     string|null,
+	 *     list<string>
+	 * }>
+	 */
+	public static function recipientRejectionProvider(): array {
+		return [
+			'copy-rejected' => [
+				'recipient@example.invalid',
+				'rejected@example.invalid',
+				['recipient@example.invalid']
+			],
+			'primary-rejected' => [
+				'rejected@example.invalid',
+				'copy@example.invalid',
+				['copy@example.invalid']
+			],
+			'all-rejected' => [
+				'rejected@example.invalid',
+				null,
+				[]
+			]
+		];
+	}
+
+	#[DataProvider('recipientRejectionProvider')]
+	public function testSendHandlesSmtpRecipientRejection(
+		string $recipient,
+		?string $cc,
+		array $expected_accepted
+	): void {
+		$email = $this->createEmail(
+			'reject-recipient'
+		);
+
+		$email->setRecipients([$recipient]);
+		$email->setCC($cc);
+
+		$result = $email->send();
+
+		self::assertSame(
+			[
+				'status' => 'error',
+				'mens' => 'Error al enviar email.',
+				'code' => OEmailSMTP::ERROR_SENDING
+			],
+			$result
+		);
+
+		self::assertSame(
+			[],
+			$email->getResultOk()
+		);
+
+		self::assertSame(
+			[$recipient],
+			$email->getResultError()
+		);
+
+		self::assertNotNull($this->server);
+
+		self::assertTrue(
+			$this->server->wasRecipientRejected()
+		);
+
+		$captured = $this->server->getCapturedMessage();
+
+		if ($expected_accepted === []) {
+			self::assertNull($captured);
+			return;
+		}
+
+		self::assertNotNull($captured);
+
+		self::assertSame(
+			$expected_accepted,
+			$captured['recipients']
+		);
+
+		self::assertStringContainsString(
+			'SMTP integration test message.',
+			$captured['message']
+		);
+	}
 }

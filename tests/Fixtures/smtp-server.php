@@ -234,6 +234,26 @@ function handleSmtpSession(
 				continue;
 			}
 
+			if (
+				$mode === 'reject-recipient' &&
+				strcasecmp(
+					$matches[1],
+					'rejected@example.invalid'
+				) === 0
+			) {
+				writeFixtureFile(
+					$directory . '/recipient-rejected',
+					'1'
+				);
+
+				replySmtp(
+					$connection,
+					'550 5.1.1 Recipient rejected'
+				);
+
+				continue;
+			}
+
 			$recipients[] = $matches[1];
 
 			replySmtp($connection, '250 2.1.5 OK');
@@ -327,7 +347,8 @@ if (
 			'reject-auth',
 			'accept-no-auth',
 			'delay-greeting',
-			'stall-greeting'
+			'stall-greeting',
+			'reject-recipient'
 		],
 		true
 	)

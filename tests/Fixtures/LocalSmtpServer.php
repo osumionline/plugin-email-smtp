@@ -28,7 +28,8 @@ final class LocalSmtpServer {
 					'reject-auth',
 					'accept-no-auth',
 					'delay-greeting',
-					'stall-greeting'
+					'stall-greeting',
+					'reject-recipient'
 				],
 				true
 			)
@@ -56,6 +57,17 @@ final class LocalSmtpServer {
 
 			throw $exception;
 		}
+	}
+
+	/**
+	 * Check whether the SMTP fixture rejected a recipient.
+	 *
+	 * @return bool
+	 */
+	public function wasRecipientRejected(): bool {
+		return is_file(
+			$this->directory . '/recipient-rejected'
+		);
 	}
 
 	private function start(string $mode): void {
@@ -228,6 +240,7 @@ final class LocalSmtpServer {
 			'auth-rejected',
 			'server.log',
 			'greeting-delayed',
+			'recipient-rejected',
 		];
 
 		foreach ($files as $file) {

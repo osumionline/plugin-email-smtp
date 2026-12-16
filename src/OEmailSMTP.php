@@ -23,19 +23,22 @@ class OEmailSMTP {
 	public const string ERROR_SENDING = 'ERROR_SENDING';
 	public const string INVALID_CONFIGURATION = 'INVALID_CONFIGURATION';
 	public const string INVALID_SENDER = 'INVALID_SENDER';
+	public const string INVALID_RECIPIENTS = 'INVALID_RECIPIENTS';
 
 	private const array ERRORS = [
 		'es' => [
 			self::NO_RECIPIENTS => '¡No hay destinatarios!',
 			self::ERROR_SENDING => 'Error al enviar email.',
 			self::INVALID_CONFIGURATION => 'La configuración SMTP no es válida.',
-			self::INVALID_SENDER => 'El remitente no es válido.'
+			self::INVALID_SENDER => 'El remitente no es válido.',
+			self::INVALID_RECIPIENTS => 'La lista de destinatarios no es válida.'
 		],
 		'en' => [
 			self::NO_RECIPIENTS => 'There are no recipients!',
 			self::ERROR_SENDING => 'Error sending the email.',
 			self::INVALID_CONFIGURATION => 'The SMTP configuration is invalid.',
-			self::INVALID_SENDER => 'The sender is invalid.'
+			self::INVALID_SENDER => 'The sender is invalid.',
+			self::INVALID_RECIPIENTS => 'The recipient list is invalid.'
 		]
 	];
 
@@ -155,13 +158,12 @@ class OEmailSMTP {
 	}
 
 	/**
-	 * Set emails CC copy recipient
+	 * Set or clear the carbon copy recipient.
 	 *
-	 * @param string $cc Emails copy recipient
-	 *
+	 * @param string|null $cc Carbon copy recipient address.
 	 * @return void
 	 */
-	public function setCC(string $cc): void {
+	public function setCC(?string $cc): void {
 		$this->cc = $cc;
 	}
 
@@ -175,13 +177,12 @@ class OEmailSMTP {
 	}
 
 	/**
-	 * Set emails BCC copy recipient
+	 * Set or clear the blind carbon copy recipient.
 	 *
-	 * @param string $bcc Emails copy recipient
-	 *
+	 * @param string|null $bcc Blind carbon copy recipient address.
 	 * @return void
 	 */
-	public function setBCC(string $bcc): void {
+	public function setBCC(?string $bcc): void {
 		$this->bcc = $bcc;
 	}
 
@@ -647,6 +648,95 @@ class OEmailSMTP {
 	}
 
 	/**
+	 * Generate a comparison key for a recipient address.
+	 *
+	 * Delegate internationalized domain conversion to
+	 * PHPMailer and follow its case-insensitive comparison.
+	 *
+	 * @param PHPMailer $mail Mailer instance.
+	 * @param string $address Recipient address.
+	 * @return string Recipient comparison key.
+	 */
+	private function getRecipientKey(
+		PHPMailer $mail,
+		string $address
+	): string {
+		return strtolower(
+			$mail->punyencodeAddress(
+				trim(
+					$address,
+					PHPMailer::TRIM_CHARACTERS
+				)
+			)
+		);
+	}
+
+	/**
+	 * Configure one primary recipient and its optional
+	 * copy recipients.
+	 *
+	 * Recipient precedence is To, CC and BCC.
+	 *
+	 * @param PHPMailer $mail Mailer instance.
+	 * @param string $recipient Primary recipient address.
+	 * @return void
+	 *
+	 * @throws MailerException
+	 */
+	private function configureRecipients(
+		PHPMailer $mail,
+		string $recipient
+	): void {
+		if (!$mail->addAddress($recipient)) {
+			throw new MailerException(
+				'Unable to add primary recipient.'
+			);
+		}
+
+		$primary_key = $this->getRecipientKey(
+			$mail,
+			$recipient
+		);
+
+		$seen = [
+			$primary_key => true
+		];
+
+		$copies = [
+			'cc' => $this->getCC(),
+			'bcc' => $this->getBCC()
+		];
+
+		foreach ($copies as $kind => $address) {
+			if ($address === null) {
+				continue;
+			}
+
+			$key = $this->getRecipientKey(
+				$mail,
+				$address
+			);
+
+			if (isset($seen[$key])) {
+				continue;
+			}
+
+			$added = match ($kind) {
+				'cc' => $mail->addCC($address),
+				'bcc' => $mail->addBCC($address)
+			};
+
+			if (!$added) {
+				throw new MailerException(
+					'Unable to add copy recipient.'
+				);
+			}
+
+			$seen[$key] = true;
+		}
+	}
+
+	/**
 	 * Configure the email body using PHPMailer's
 	 * native content handling.
 	 *
@@ -716,6 +806,15 @@ class OEmailSMTP {
 			);
 		}
 
+		foreach ($list as $item) {
+			if (!is_string($item)) {
+				return $this->rejectSend(
+					self::INVALID_RECIPIENTS,
+					$recipient_count
+				);
+			}
+		}
+
 		$smtp_config = $this->getValidatedSmtpConfig();
 
 		if ($smtp_config === null) {
@@ -771,15 +870,7 @@ class OEmailSMTP {
 					);
 				}
 
-				if ($this->getCC() !== null) {
-					$mail->addCC($this->getCC());
-				}
-
-				if ($this->getBCC() !== null) {
-					$mail->addBCC($this->getBCC());
-				}
-
-				$mail->addAddress($item);
+				$this->configureRecipients($mail, $item);
 
 				$this->configureMessage($mail);
 

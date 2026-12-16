@@ -51,7 +51,7 @@ Compatibility targets must be verified before release.
 
 | ID       | Description                       | Status      |
 | -------- | --------------------------------- | ----------- |
-| SMTP-S01 | Configurable SMTP timeouts        | In progress |
+| SMTP-S01 | Configurable SMTP timeouts        | Completed   |
 | SMTP-S02 | Secure logs and results           | Completed   |
 | SMTP-S03 | HTML and plain text messages      | Completed   |
 | SMTP-S04 | Internationalization and fallback | Completed   |
@@ -61,7 +61,7 @@ Compatibility targets must be verified before release.
 | SMTP-S08 | Configuration validation          | Completed   |
 | SMTP-S09 | Send state and results            | Completed   |
 | SMTP-S10 | Strict typing and API consistency | Completed   |
-| SMTP-S11 | Recipient, CC and BCC semantics   | Pending     |
+| SMTP-S11 | Recipient, CC and BCC semantics   | In progress |
 
 ## 6. Implementation roadmap
 
@@ -77,8 +77,8 @@ Compatibility targets must be verified before release.
 | 04    | Secure logging and send results         | Completed   |
 | 05    | Configuration and sender                | Completed   |
 | 06    | HTML, plain text and MIME               | Completed   |
-| 07    | SMTP timeouts                           | In progress |
-| 08    | Recipient semantics                     | Pending     |
+| 07    | SMTP timeouts                           | Completed   |
+| 08    | Recipient semantics                     | In progress |
 | 09    | Final validation and documentation      | Pending     |
 | 10    | Release preparation and publication     | Pending     |
 
@@ -759,6 +759,91 @@ to reduce timing-related CI instability.
 
 Ensure fixture processes and temporary files
 are removed after every test.
+
+No additional production dependencies are required.
+
+### SMTP-D36: Timeout validation
+
+Block 07 was validated successfully.
+
+All eighty-nine tests passed in each of the four
+GitHub Actions compatibility environments.
+
+All dependency audits passed.
+
+Validation commit: c3793ba.
+Workflow run: 49779705061.
+
+The initial Windows integration test failure was
+caused by applying custom timeout values after
+serializing the configuration to JSON.
+
+Direct PHP stream and PHPMailer diagnostics confirmed
+correct timeout handling on Windows with PHP 8.6.0
+and PHPMailer 7.5.0.
+
+The fixture configuration order was corrected.
+
+No platform-specific production workaround was required.
+
+SMTP-S01 is completed.
+
+### SMTP-D37: Recipient operation semantics
+
+Preserve one independent send operation for every
+primary recipient collection entry.
+
+Preserve repeated primary recipient entries for
+backward compatibility.
+
+Apply CC and BCC to every independent message.
+
+Use To, CC and BCC precedence within each message.
+
+Delegate address validation and internationalized
+domain conversion to PHPMailer.
+
+Check address registration results and do not silently
+continue after an unexpected registration failure.
+
+Preserve recipient privacy between independent
+primary recipient messages.
+
+### SMTP-D38: Recipient configuration validation
+
+Reject primary recipient collections containing
+non-string elements before attempting transport.
+
+Introduce the INVALID_RECIPIENTS error code.
+
+Continue processing remaining primary recipients
+after an individual address validation failure.
+
+Allow null in setCC() and setBCC() to clear previously
+configured copy recipients.
+
+Preserve existing public parameter names.
+
+The widened setter parameter types may affect
+external subclasses overriding these methods.
+
+### SMTP-D39: Partial SMTP acceptance
+
+Preserve PHPMailer's send operation result semantics.
+
+A rejected CC or BCC address may cause the send
+operation to report an error even when the primary
+recipient was accepted.
+
+Recipient result collections describe primary
+recipient send operations, not individual SMTP
+envelope recipient delivery states.
+
+Do not reconstruct per-recipient SMTP delivery
+results or implement automatic retries.
+
+Verify partial and complete recipient rejection
+using the local SMTP fixture.
 
 No additional production dependencies are required.
 

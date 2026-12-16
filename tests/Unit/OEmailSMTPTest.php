@@ -200,6 +200,12 @@ final class OEmailSMTPTest extends TestCase {
 			'hidden@example.invalid',
 			$this->email->getBCC()
 		);
+
+		$this->email->setCC(null);
+		$this->email->setBCC(null);
+
+		self::assertNull($this->email->getCC());
+		self::assertNull($this->email->getBCC());
 	}
 
 	public function testMessagePropertiesCanBeManaged(): void {
@@ -322,6 +328,9 @@ final class OEmailSMTPTest extends TestCase {
 	}
 
 	public function testSendWithoutRecipientsReturnsError(): void {
+		$this->email->setCC('copy@example.invalid');
+		$this->email->setBCC('hidden@example.invalid');
+
 		$result = $this->email->send();
 
 		self::assertSame('error', $result['status']);
@@ -442,6 +451,8 @@ final class OEmailSMTPTest extends TestCase {
 			'first@example.invalid',
 			'second@example.invalid'
 		]);
+		$email->setCC('copy@example.invalid');
+		$email->setBCC('hidden@example.invalid');
 
 		$email->setSubject('Test subject');
 		$email->setMessage('<p>Test message</p>');
@@ -478,6 +489,38 @@ final class OEmailSMTPTest extends TestCase {
 		self::assertSame(
 			1,
 			$second_mailer->getTransportCalls()
+		);
+
+		foreach ([$first_mailer, $second_mailer] as $mailer) {
+			self::assertSame(
+				[['copy@example.invalid', '']],
+				$mailer->getCcAddresses()
+			);
+
+			self::assertSame(
+				[['hidden@example.invalid', '']],
+				$mailer->getBccAddresses()
+			);
+
+			self::assertDoesNotMatchRegularExpression(
+				'/^Bcc:/mi',
+				$mailer->getSentMIMEMessage()
+			);
+
+			self::assertStringNotContainsString(
+				'hidden@example.invalid',
+				$mailer->getSentMIMEMessage()
+			);
+		}
+
+		self::assertStringNotContainsString(
+			'second@example.invalid',
+			$first_mailer->getSentMIMEMessage()
+		);
+
+		self::assertStringNotContainsString(
+			'first@example.invalid',
+			$second_mailer->getSentMIMEMessage()
 		);
 	}
 
@@ -1700,6 +1743,296 @@ final class OEmailSMTPTest extends TestCase {
 
 		self::assertSame(
 			1,
+			$mailer->getTransportCalls()
+		);
+	}
+
+	/**
+	 * @return array<string, array{mixed}>
+	 */
+	public static function invalidRecipientTypeProvider(): array {
+		return [
+			'integer' => [123],
+			'null' => [null],
+			'array' => [['invalid']],
+			'object' => [new \stdClass()]
+		];
+	}
+
+	#[DataProvider('invalidRecipientTypeProvider')]
+	public function testSendRejectsInvalidRecipientTypes(
+		mixed $invalid_recipient
+	): void {
+		$mailer = new CapturingMailer();
+		$email = new TestableEmailSMTP($mailer);
+
+		$email->setFrom('sender@example.invalid');
+
+		$email->setRecipients([
+			'valid@example.invalid',
+			$invalid_recipient
+		]);
+
+		$email->setSubject('Recipient validation test');
+		$email->setMessage('<p>Test message</p>');
+
+		$result = $email->send();
+
+		self::assertSame(
+			[
+				'status' => 'error',
+				'mens' => 'La lista de destinatarios no es válida.',
+				'code' => OEmailSMTP::INVALID_RECIPIENTS
+			],
+			$result
+		);
+
+		self::assertSame([], $email->getResultOk());
+		self::assertSame([], $email->getResultError());
+
+		self::assertSame(
+			0,
+			$mailer->getTransportCalls()
+		);
+	}
+
+	/**
+	 * @return array<string, array{
+	 *     string|null,
+	 *     string|null,
+	 *     string|null,
+	 *     string|null
+	 * }>
+	 */
+	public static function copyCollisionProvider(): array {
+		return [
+			'primary-matches-cc' => [
+				' RECIPIENT@example.invalid ',
+				'hidden@example.invalid',
+				null,
+				'hidden@example.invalid'
+			],
+			'primary-matches-bcc' => [
+				'copy@example.invalid',
+				'recipient@example.invalid',
+				'copy@example.invalid',
+				null
+			],
+			'primary-matches-both' => [
+				'recipient@example.invalid',
+				'recipient@example.invalid',
+				null,
+				null
+			],
+			'cc-matches-bcc' => [
+				'copy@example.invalid',
+				'COPY@example.invalid',
+				'copy@example.invalid',
+				null
+			]
+		];
+	}
+
+	#[DataProvider('copyCollisionProvider')]
+	public function testSendHandlesCopyRecipientCollisions(
+		?string $cc,
+		?string $bcc,
+		?string $expected_cc,
+		?string $expected_bcc
+	): void {
+		$mailer = new CapturingMailer();
+		$email = new TestableEmailSMTP($mailer);
+
+		$email->setFrom('sender@example.invalid');
+		$email->addRecipient('recipient@example.invalid');
+		$email->setCC($cc);
+		$email->setBCC($bcc);
+
+		$email->setSubject('Recipient collision test');
+		$email->setMessage('<p>Test message</p>');
+
+		$result = $email->send();
+
+		self::assertSame(
+			[
+				'status' => 'ok',
+				'mens' => '',
+				'code' => null
+			],
+			$result
+		);
+
+		self::assertSame(
+			[['recipient@example.invalid', '']],
+			$mailer->getToAddresses()
+		);
+
+		self::assertSame(
+			$expected_cc === null
+				? []
+				: [[$expected_cc, '']],
+			$mailer->getCcAddresses()
+		);
+
+		self::assertSame(
+			$expected_bcc === null
+				? []
+				: [[$expected_bcc, '']],
+			$mailer->getBccAddresses()
+		);
+
+		self::assertSame(
+			1,
+			$mailer->getTransportCalls()
+		);
+	}
+
+	public function testSendPreservesRepeatedPrimaryRecipients(): void {
+		$first_mailer = new CapturingMailer();
+		$second_mailer = new CapturingMailer();
+
+		$email = new TestableEmailSMTP(
+			$first_mailer,
+			$second_mailer
+		);
+
+		$email->setFrom('sender@example.invalid');
+
+		$email->setRecipients([
+			'recipient@example.invalid',
+			'recipient@example.invalid'
+		]);
+
+		$email->setSubject('Repeated recipient test');
+		$email->setMessage('<p>Test message</p>');
+
+		$result = $email->send();
+
+		self::assertSame('ok', $result['status']);
+		self::assertNull($result['code']);
+
+		self::assertSame(
+			[
+				'recipient@example.invalid',
+				'recipient@example.invalid'
+			],
+			$email->getResultOk()
+		);
+
+		self::assertSame([], $email->getResultError());
+
+		self::assertSame(
+			1,
+			$first_mailer->getTransportCalls()
+		);
+
+		self::assertSame(
+			1,
+			$second_mailer->getTransportCalls()
+		);
+	}
+
+	public function testSendContinuesAfterInvalidPrimaryRecipient(): void {
+		$first_mailer = new CapturingMailer();
+		$second_mailer = new CapturingMailer();
+
+		$email = new TestableEmailSMTP(
+			$first_mailer,
+			$second_mailer
+		);
+
+		$email->setFrom('sender@example.invalid');
+
+		$email->setRecipients([
+			'invalid-address',
+			'valid@example.invalid'
+		]);
+
+		$email->setSubject('Recipient validation test');
+		$email->setMessage('<p>Test message</p>');
+
+		$result = $email->send();
+
+		self::assertSame(
+			[
+				'status' => 'error',
+				'mens' => 'Error al enviar email.',
+				'code' => OEmailSMTP::ERROR_SENDING
+			],
+			$result
+		);
+
+		self::assertSame(
+			['valid@example.invalid'],
+			$email->getResultOk()
+		);
+
+		self::assertSame(
+			['invalid-address'],
+			$email->getResultError()
+		);
+
+		self::assertSame(
+			0,
+			$first_mailer->getTransportCalls()
+		);
+
+		self::assertSame(
+			1,
+			$second_mailer->getTransportCalls()
+		);
+	}
+
+	/**
+	 * @return array<string, array{string|null, string|null}>
+	 */
+	public static function invalidCopyProvider(): array {
+		return [
+			'invalid-cc' => [
+				'invalid-address',
+				null
+			],
+			'invalid-bcc' => [
+				null,
+				'invalid-address'
+			]
+		];
+	}
+
+	#[DataProvider('invalidCopyProvider')]
+	public function testSendRejectsInvalidCopyRecipient(
+		?string $cc,
+		?string $bcc
+	): void {
+		$mailer = new CapturingMailer();
+		$email = new TestableEmailSMTP($mailer);
+
+		$email->setFrom('sender@example.invalid');
+		$email->addRecipient('recipient@example.invalid');
+
+		$email->setCC($cc);
+		$email->setBCC($bcc);
+
+		$email->setSubject('Invalid copy test');
+		$email->setMessage('<p>Test message</p>');
+
+		$result = $email->send();
+
+		self::assertSame(
+			OEmailSMTP::ERROR_SENDING,
+			$result['code']
+		);
+
+		self::assertSame('error', $result['status']);
+		self::assertSame([], $email->getResultOk());
+
+		self::assertSame(
+			['recipient@example.invalid'],
+			$email->getResultError()
+		);
+
+		self::assertSame(
+			0,
 			$mailer->getTransportCalls()
 		);
 	}

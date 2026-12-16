@@ -174,6 +174,76 @@ $usuarios_correctos = $email->getResultOk();
 $usuarios_error = $email->getResultError();
 ```
 
+## Destinatarios y copias
+
+El plugin genera un mensaje independiente por cada
+entrada de la colección de destinatarios principales.
+
+Los destinatarios principales no aparecen juntos en
+las cabeceras de un mismo mensaje.
+
+Los destinatarios CC y BCC se añaden a cada mensaje
+individual.
+
+Por tanto, si se configuran varios destinatarios
+principales, las direcciones en copia pueden recibir
+varios mensajes.
+
+Las direcciones principales repetidas en la colección
+generan envíos independientes.
+
+Dentro de cada mensaje, las direcciones duplicadas
+se resuelven siguiendo este orden de precedencia:
+
+1. Destinatario principal (To).
+2. Destinatario CC.
+3. Destinatario BCC.
+
+Una dirección configurada también en To o CC no
+permanece oculta por configurarla adicionalmente en BCC.
+
+Se pueden eliminar las copias previamente configuradas:
+
+```php
+$email->setCC(null);
+$email->setBCC(null);
+```
+
+La colección de destinatarios principales debe contener
+exclusivamente cadenas de texto.
+
+Las direcciones de correo se validan mediante PHPMailer.
+
+Los errores individuales de envío no impiden continuar
+con los destinatarios principales restantes.
+
+Los destinatarios CC y BCC no sustituyen la necesidad
+de configurar al menos un destinatario principal.
+En la tabla de códigos de error de ## Resultados de envío, añade:
+| `INVALID_RECIPIENTS` | La colección de destinatarios contiene elementos de tipos incorrectos |
+Y antes del párrafo que indica que el plugin no realiza reintentos automáticos, añade:
+
+### Aceptación parcial
+
+Un servidor SMTP puede aceptar algunas direcciones
+de un mensaje y rechazar otras.
+
+PHPMailer puede transmitir el contenido a las
+direcciones aceptadas y comunicar posteriormente
+un error debido a las direcciones rechazadas.
+
+Los métodos getResultOk() y getResultError() reflejan
+el resultado de cada operación de envío asociada a un
+destinatario principal, no el estado individual de
+cada dirección del sobre SMTP.
+
+Un destinatario principal incluido en getResultError()
+puede haber recibido el mensaje si el fallo se produjo
+en una dirección CC o BCC.
+
+No se debe interpretar un resultado de error como
+garantía de ausencia de entrega.
+
 ## Formato del mensaje
 
 El plugin admite mensajes HTML y de texto plano.
