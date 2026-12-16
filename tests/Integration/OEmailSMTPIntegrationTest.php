@@ -112,6 +112,7 @@ final class OEmailSMTPIntegrationTest extends TestCase {
 		$config_data = [
 			'name' => 'SMTP integration tests',
 			'lang' => 'es',
+			'mailing_from' => 'sender@example.invalid',
 			'log_level' => $log_level,
 			'log' => [
 				'name' => 'smtp-test',
@@ -124,10 +125,20 @@ final class OEmailSMTPIntegrationTest extends TestCase {
 					'port' => $this->server->getPort(),
 					'secure' => '',
 					'user' => 'test-user',
-					'pass' => 'test-password'
+					'pass' => 'test-password',
+					'from_name' => 'Example sender'
 				]
 			]
 		];
+
+		if ($mode === 'accept-no-auth') {
+			$config_data['plugins']['email_smtp']['auth'] = false;
+
+			unset(
+				$config_data['plugins']['email_smtp']['user'],
+				$config_data['plugins']['email_smtp']['pass']
+			);
+		}
 
 		$config_json = json_encode(
 			$config_data,
@@ -151,11 +162,6 @@ final class OEmailSMTPIntegrationTest extends TestCase {
 		$GLOBALS['core'] = $core;
 
 		$email = new OEmailSMTP();
-
-		$email->setFrom(
-			'sender@example.invalid',
-			'Example sender'
-		);
 
 		$email->addRecipient(
 			'recipient@example.invalid'
@@ -417,6 +423,48 @@ final class OEmailSMTPIntegrationTest extends TestCase {
 		self::assertStringNotContainsString(
 			'sender@example.invalid',
 			$content
+		);
+	}
+
+	public function testSendThroughUnauthenticatedSmtpServer(): void {
+		$email = $this->createEmail(
+			'accept-no-auth'
+		);
+
+		$result = $email->send();
+
+		self::assertSame(
+			[
+				'status' => 'ok',
+				'mens' => '',
+				'code' => null
+			],
+			$result
+		);
+
+		self::assertNotNull($this->server);
+
+		$captured = $this->server->getCapturedMessage();
+
+		self::assertNotNull($captured);
+
+		self::assertSame(
+			'sender@example.invalid',
+			$captured['sender']
+		);
+
+		self::assertSame(
+			['recipient@example.invalid'],
+			$captured['recipients']
+		);
+
+		self::assertStringContainsString(
+			'From: Example sender <sender@example.invalid>',
+			$captured['message']
+		);
+
+		self::assertFalse(
+			$this->server->wasAuthenticationRejected()
 		);
 	}
 }

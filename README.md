@@ -6,46 +6,105 @@ Este plugin añade la clase `OEmailSMTP` al framework con la que se pueden envia
 
 ## Configuración
 
+La configuración SMTP se establece en el archivo
+`Config.json` de la aplicación.
+
 ```json
 {
-  ...,
-  "plugins": {
-      "email_smtp": {
-          "host": "smtp.gmail.com",
-          "port": 587,
-          "secure": "tls",
-          "user": "user@gmail.com",
-          "pass": "password"
-      }
-  },
+	"mailing_from": "contact@example.com",
+	"plugins": {
+		"email_smtp": {
+			"host": "smtp.example.com",
+			"port": 587,
+			"secure": "tls",
+			"auth": true,
+			"user": "smtp-user",
+			"pass": "smtp-password",
+			"from": "notifications@example.com",
+			"from_name": "Example application"
+		}
+	}
 }
 ```
+
+| Propiedad   | Tipo        | Descripción                                       |
+| ----------- | ----------- | ------------------------------------------------- |
+| `host`      | string      | Servidor SMTP.                                    |
+| `port`      | int         | Puerto entre 1 y 65535.                           |
+| `secure`    | string      | `tls`, `ssl` o cadena vacía.                      |
+| `auth`      | bool        | Autenticación SMTP. Por defecto, `true`.          |
+| `user`      | string      | Usuario SMTP. Obligatorio si `auth` es `true`.    |
+| `pass`      | string      | Contraseña SMTP. Obligatoria si `auth` es `true`. |
+| `from`      | string      | Remitente específico del plugin. Opcional.        |
+| `from_name` | string/null | Nombre del remitente. Opcional.                   |
+
+Los valores de configuración deben utilizar los
+tipos JSON correspondientes.
+
+Si `auth` es `false`, no es necesario configurar
+`user` ni `pass`.
+
+El valor vacío de `secure` conserva el comportamiento
+automático de negociación TLS de PHPMailer.
+
+Se recomienda utilizar TLS en conexiones SMTP externas.
+
+### Remitente
+
+La dirección del remitente se obtiene siguiendo este
+orden de precedencia:
+
+1. Dirección establecida mediante `setFrom()`.
+2. Propiedad `plugins.email_smtp.from`.
+3. Propiedad general `mailing_from` de Osumi Framework.
+
+Una dirección explícita o configurada que sea inválida
+no se sustituye automáticamente por otra.
+
+El nombre del remitente puede establecerse mediante
+`from_name`, `setFromName()` o el segundo parámetro
+de `setFrom()`.
+
+Si el segundo parámetro de `setFrom()` es `null`,
+se conserva el nombre previamente establecido.
 
 ## Uso del plugin
 
 ```php
 $email = new OEmailSMTP();
 
-// Remitente
-$email->setFromName('User name'); // La dirección del remitente se configura en Config.json
+// Sobreescribe el remitente por defecto si es necesario
+$email->setFrom('sender@example.com', 'Example sender');
+
+// También se puede sobreescribir el nombre del remitente por defecto
+$email->setFromName('User name');
+
 // Añadir destinatarios uno a uno
 $email->addRecipient('user@gmail.com');
 $email->addRecipient('user@hotmail.com');
+
 // Añadir destinatarios mediante un array
 $email->setRecipients(['user@gmail.com', 'user@hotmail.com']);
+
 // Añadir destinatario en copia
 $email->setCC('another_user@gmail.com');
+
 // Añadir destinatario en copia oculta
 $email->setBCC('hidden@gmail.com');
+
 // Asunto
 $email->setSubject('Asunto');
+
 // Contenido del email (con HTML)
 $email->setMessage('Contenido del email<br>con HTML');
+
 // Contenido del email (texto plano)
 $email->setIsHtml(false);
 $email->setMessage('Contenido del email con texto plano');
+
 // Adjuntos (uno a uno)
 $email->addAttachment('/path/to/file.pdf');
+
 // Adjuntos mediante un array
 $email->setAttachments(['/path/to/file.pdf', '/path/to/another_file.pdf']);
 
@@ -77,11 +136,13 @@ if ($result['status'] === 'error') {
 
 Códigos disponibles:
 
-| Código          | Descripción                  |
-| --------------- | ---------------------------- |
-| `null`          | Operación correcta           |
-| `NO_RECIPIENTS` | No hay destinatarios         |
-| `ERROR_SENDING` | Uno o más envíos han fallado |
+| Código                  | Descripción                             |
+| ----------------------- | --------------------------------------- |
+| `null`                  | Operación correcta                      |
+| `NO_RECIPIENTS`         | No hay destinatarios                    |
+| `ERROR_SENDING`         | Uno o más envíos han fallado            |
+| `INVALID_CONFIGURATION` | Configuración SMTP ausente o incorrecta |
+| `INVALID_SENDER`        | Remitente ausente o inválido            |
 
 Los códigos de error están disponibles como constantes
 públicas de `OEmailSMTP`.
@@ -92,6 +153,12 @@ a la última operación de envío.
 
 Los resultados se reinician al comenzar cada llamada
 a `send()`.
+
+Si la validación inicial de la configuración o del
+remitente falla, no se intenta realizar ningún envío.
+
+En estos casos, los arrays de resultados permanecen
+vacíos.
 
 Un envío correcto no garantiza la entrega final al
 buzón del destinatario.

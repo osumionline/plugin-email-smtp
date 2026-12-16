@@ -1,4 +1,6 @@
-<?php declare(strict_types=1);
+<?php
+
+declare(strict_types=1);
 
 namespace Osumi\OsumiFramework\Plugins\Tests\Fixtures;
 
@@ -21,7 +23,7 @@ final class LocalSmtpServer {
 		if (
 			!in_array(
 				$mode,
-				['accept', 'reject-auth'],
+				['accept', 'reject-auth', 'accept-no-auth'],
 				true
 			)
 		) {
@@ -43,8 +45,7 @@ final class LocalSmtpServer {
 
 		try {
 			$this->start($mode);
-		}
-		catch (Throwable $exception) {
+		} catch (Throwable $exception) {
 			$this->stop();
 
 			throw $exception;

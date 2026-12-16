@@ -20,6 +20,14 @@ final class OEmailSMTPTest extends TestCase {
 	private OEmailSMTP $email;
 	private ?string $base_dir = null;
 
+	private const array SMTP_CONFIG = [
+		'host' => '127.0.0.1',
+		'port' => 1,
+		'secure' => '',
+		'user' => 'test-user',
+		'pass' => 'test-password'
+	];
+
 	protected function setUp(): void {
 		parent::setUp();
 
@@ -51,10 +59,15 @@ final class OEmailSMTPTest extends TestCase {
 	 * Configure an isolated OFW environment for unit tests.
 	 *
 	 * @param string $language Application language.
+	 * @param array<string, mixed>|null $smtp_data SMTP configuration.
+	 * @param string $mailing_from Framework default sender.
+	 *
 	 * @return void
 	 */
 	private function configureCore(
-		string $language
+		string $language,
+		?array $smtp_data = self::SMTP_CONFIG,
+		string $mailing_from = ''
 	): void {
 		if ($this->base_dir === null) {
 			throw new RuntimeException(
@@ -67,17 +80,14 @@ final class OEmailSMTPTest extends TestCase {
 		$config->setLang($language);
 		$config->setLog('level', 'ERROR');
 		$config->setLog('name', 'smtp-unit');
+		$config->setMailingFrom($mailing_from);
 
-		$config->setPluginConfig(
-			'email_smtp',
-			[
-				'host' => '127.0.0.1',
-				'port' => 1,
-				'secure' => '',
-				'user' => 'test-user',
-				'pass' => 'test-password'
-			]
-		);
+		if ($smtp_data !== null) {
+			$config->setPluginConfig(
+				'email_smtp',
+				$smtp_data
+			);
+		}
 
 		$core = new OCore();
 		$core->config = $config;
@@ -883,6 +893,419 @@ final class OEmailSMTPTest extends TestCase {
 				$public_content
 			);
 		}
+
+		self::assertSame(
+			1,
+			$mailer->getTransportCalls()
+		);
+	}
+
+	/**
+	 * @return array<string, array{array<string, mixed>|null}>
+	 */
+	public static function invalidConfigProvider(): array {
+		return [
+			'missing-config' => [
+				null
+			],
+			'empty-config' => [
+				[]
+			],
+			'missing-host' => [
+				array_diff_key(
+					self::SMTP_CONFIG,
+					['host' => true]
+				)
+			],
+			'empty-host' => [
+				array_replace(
+					self::SMTP_CONFIG,
+					['host' => '   ']
+				)
+			],
+			'host-with-line-break' => [
+				array_replace(
+					self::SMTP_CONFIG,
+					['host' => "localhost\r\n"]
+				)
+			],
+			'invalid-host-type' => [
+				array_replace(
+					self::SMTP_CONFIG,
+					['host' => []]
+				)
+			],
+			'string-port' => [
+				array_replace(
+					self::SMTP_CONFIG,
+					['port' => '587']
+				)
+			],
+			'port-too-low' => [
+				array_replace(
+					self::SMTP_CONFIG,
+					['port' => 0]
+				)
+			],
+			'port-too-high' => [
+				array_replace(
+					self::SMTP_CONFIG,
+					['port' => 65536]
+				)
+			],
+			'missing-secure' => [
+				array_diff_key(
+					self::SMTP_CONFIG,
+					['secure' => true]
+				)
+			],
+			'unknown-secure' => [
+				array_replace(
+					self::SMTP_CONFIG,
+					['secure' => 'unknown']
+				)
+			],
+			'string-auth' => [
+				array_replace(
+					self::SMTP_CONFIG,
+					['auth' => 'true']
+				)
+			],
+			'null-auth' => [
+				array_replace(
+					self::SMTP_CONFIG,
+					['auth' => null]
+				)
+			],
+			'missing-username' => [
+				array_diff_key(
+					self::SMTP_CONFIG,
+					['user' => true]
+				)
+			],
+			'empty-password' => [
+				array_replace(
+					self::SMTP_CONFIG,
+					['pass' => '']
+				)
+			],
+			'null-password' => [
+				array_replace(
+					self::SMTP_CONFIG,
+					['pass' => null]
+				)
+			],
+			'invalid-from-type' => [
+				array_replace(
+					self::SMTP_CONFIG,
+					['from' => 123]
+				)
+			],
+			'invalid-from-name-type' => [
+				array_replace(
+					self::SMTP_CONFIG,
+					['from_name' => []]
+				)
+			]
+		];
+	}
+
+	#[DataProvider('invalidConfigProvider')]
+	public function testSendRejectsInvalidConfiguration(
+		?array $smtp_data
+	): void {
+		$this->configureCore(
+			'es',
+			$smtp_data
+		);
+
+		$email = new TestableEmailSMTP();
+
+		$email->setFrom('sender@example.invalid');
+		$email->addRecipient('recipient@example.invalid');
+		$email->setSubject('Test subject');
+		$email->setMessage('<p>Test message</p>');
+
+		$email->setResultOk([
+			'previous-success@example.invalid'
+		]);
+
+		$email->setResultError([
+			'previous-error@example.invalid'
+		]);
+
+		$result = $email->send();
+
+		self::assertSame(
+			[
+				'status' => 'error',
+				'mens' => 'La configuración SMTP no es válida.',
+				'code' => OEmailSMTP::INVALID_CONFIGURATION
+			],
+			$result
+		);
+
+		self::assertSame([], $email->getResultOk());
+		self::assertSame([], $email->getResultError());
+	}
+
+	/**
+	 * @return array<string, array{
+	 *     array<string, mixed>,
+	 *     string,
+	 *     string|null,
+	 *     string|null,
+	 *     string,
+	 *     string
+	 * }>
+	 */
+	public static function senderProvider(): array {
+		return [
+			'framework-default' => [
+				[],
+				'framework@example.invalid',
+				null,
+				null,
+				'framework@example.invalid',
+				''
+			],
+			'plugin-overrides-framework' => [
+				[
+					'from' => 'plugin@example.invalid',
+					'from_name' => 'Plugin sender'
+				],
+				'framework@example.invalid',
+				null,
+				null,
+				'plugin@example.invalid',
+				'Plugin sender'
+			],
+			'explicit-address-preserves-name' => [
+				[
+					'from' => 'plugin@example.invalid',
+					'from_name' => 'Plugin sender'
+				],
+				'framework@example.invalid',
+				'explicit@example.invalid',
+				null,
+				'explicit@example.invalid',
+				'Plugin sender'
+			],
+			'explicit-address-and-name' => [
+				[
+					'from' => 'plugin@example.invalid',
+					'from_name' => 'Plugin sender'
+				],
+				'framework@example.invalid',
+				'explicit@example.invalid',
+				'Explicit sender',
+				'explicit@example.invalid',
+				'Explicit sender'
+			]
+		];
+	}
+
+	#[DataProvider('senderProvider')]
+	public function testSenderPrecedence(
+		array $overrides,
+		string $mailing_from,
+		?string $explicit_from,
+		?string $explicit_name,
+		string $expected_from,
+		string $expected_name
+	): void {
+		$this->configureCore(
+			'es',
+			array_replace(
+				self::SMTP_CONFIG,
+				$overrides
+			),
+			$mailing_from
+		);
+
+		$mailer = new CapturingMailer();
+		$email = new TestableEmailSMTP($mailer);
+
+		if ($explicit_from !== null) {
+			$email->setFrom(
+				$explicit_from,
+				$explicit_name
+			);
+		}
+
+		$email->addRecipient('recipient@example.invalid');
+		$email->setSubject('Test subject');
+		$email->setMessage('<p>Test message</p>');
+
+		self::assertSame(
+			$expected_from,
+			$email->getFrom()
+		);
+
+		$result = $email->send();
+
+		self::assertSame('ok', $result['status']);
+		self::assertSame(null, $result['code']);
+
+		self::assertSame(
+			$expected_from,
+			$mailer->From
+		);
+
+		self::assertSame(
+			$expected_name,
+			$mailer->FromName
+		);
+
+		self::assertSame(
+			1,
+			$mailer->getTransportCalls()
+		);
+	}
+
+	/**
+	 * @return array<string, array{
+	 *     array<string, mixed>,
+	 *     string,
+	 *     string|null
+	 * }>
+	 */
+	public static function invalidSenderProvider(): array {
+		return [
+			'no-default-sender' => [
+				[],
+				'',
+				null
+			],
+			'invalid-framework-sender' => [
+				[],
+				'invalid-address',
+				null
+			],
+			'invalid-plugin-sender' => [
+				['from' => 'invalid-address'],
+				'framework@example.invalid',
+				null
+			],
+			'empty-plugin-sender' => [
+				['from' => ''],
+				'framework@example.invalid',
+				null
+			],
+			'invalid-explicit-sender' => [
+				['from' => 'plugin@example.invalid'],
+				'framework@example.invalid',
+				'invalid-address'
+			],
+			'empty-explicit-sender' => [
+				['from' => 'plugin@example.invalid'],
+				'framework@example.invalid',
+				''
+			]
+		];
+	}
+
+	#[DataProvider('invalidSenderProvider')]
+	public function testSendRejectsInvalidSender(
+		array $overrides,
+		string $mailing_from,
+		?string $explicit_from
+	): void {
+		$this->configureCore(
+			'es',
+			array_replace(
+				self::SMTP_CONFIG,
+				$overrides
+			),
+			$mailing_from
+		);
+
+		$email = new TestableEmailSMTP();
+
+		if ($explicit_from !== null) {
+			$email->setFrom($explicit_from);
+		}
+
+		$email->addRecipient('recipient@example.invalid');
+		$email->setSubject('Test subject');
+		$email->setMessage('<p>Test message</p>');
+
+		$result = $email->send();
+
+		self::assertSame(
+			[
+				'status' => 'error',
+				'mens' => 'El remitente no es válido.',
+				'code' => OEmailSMTP::INVALID_SENDER
+			],
+			$result
+		);
+
+		self::assertSame([], $email->getResultOk());
+		self::assertSame([], $email->getResultError());
+	}
+
+	public function testSenderNameCanBeOverridden(): void {
+		$this->configureCore(
+			'es',
+			array_replace(
+				self::SMTP_CONFIG,
+				[
+					'from' => 'plugin@example.invalid',
+					'from_name' => 'Default name'
+				]
+			)
+		);
+
+		$mailer = new CapturingMailer();
+		$email = new TestableEmailSMTP($mailer);
+
+		$email->setFromName('Custom name');
+		$email->addRecipient('recipient@example.invalid');
+		$email->setSubject('Test subject');
+		$email->setMessage('<p>Test message</p>');
+
+		$result = $email->send();
+
+		self::assertSame('ok', $result['status']);
+
+		self::assertSame(
+			'plugin@example.invalid',
+			$mailer->From
+		);
+
+		self::assertSame(
+			'Custom name',
+			$mailer->FromName
+		);
+	}
+
+	public function testSendSupportsDisabledAuthentication(): void {
+		$this->configureCore(
+			'es',
+			[
+				'host' => '127.0.0.1',
+				'port' => 1,
+				'secure' => '',
+				'auth' => false
+			],
+			'sender@example.invalid'
+		);
+
+		$mailer = new CapturingMailer();
+		$email = new TestableEmailSMTP($mailer);
+
+		$email->addRecipient('recipient@example.invalid');
+		$email->setSubject('Test subject');
+		$email->setMessage('<p>Test message</p>');
+
+		$result = $email->send();
+
+		self::assertSame('ok', $result['status']);
+
+		self::assertFalse($mailer->SMTPAuth);
+		self::assertSame('', $mailer->Username);
+		self::assertSame('', $mailer->Password);
 
 		self::assertSame(
 			1,

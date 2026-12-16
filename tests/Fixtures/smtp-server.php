@@ -1,4 +1,6 @@
-<?php declare(strict_types=1);
+<?php
+
+declare(strict_types=1);
 
 /**
  * Minimal SMTP server fixture for integration tests.
@@ -62,7 +64,7 @@ function handleSmtpSession(
 ): void {
 	stream_set_timeout($connection, 5);
 
-	$authenticated = false;
+	$authenticated = $mode === 'accept-no-auth';
 	$sender = '';
 	$recipients = [];
 
@@ -78,7 +80,9 @@ function handleSmtpSession(
 		if (str_starts_with($upper, 'EHLO ')) {
 			replySmtp(
 				$connection,
-				"250-localhost\r\n250 AUTH LOGIN"
+				$mode === 'accept-no-auth'
+					? '250 localhost'
+					: "250-localhost\r\n250 AUTH LOGIN"
 			);
 
 			continue;
@@ -91,6 +95,15 @@ function handleSmtpSession(
 		}
 
 		if ($upper === 'AUTH LOGIN') {
+			if ($mode === 'accept-no-auth') {
+				replySmtp(
+					$connection,
+					'503 Authentication not supported'
+				);
+
+				continue;
+			}
+
 			replySmtp(
 				$connection,
 				'334 ' . base64_encode('Username:')
@@ -122,8 +135,7 @@ function handleSmtpSession(
 					$connection,
 					'235 2.7.0 Authentication successful'
 				);
-			}
-			else {
+			} else {
 				writeFixtureFile(
 					$directory . '/auth-rejected',
 					'1'
@@ -256,7 +268,7 @@ function handleSmtpSession(
 						'message' => $message
 					],
 					JSON_THROW_ON_ERROR |
-					JSON_INVALID_UTF8_SUBSTITUTE
+						JSON_INVALID_UTF8_SUBSTITUTE
 				)
 			);
 
@@ -288,7 +300,11 @@ $mode = $argv[2] ?? 'accept';
 if (
 	PHP_SAPI !== 'cli' ||
 	!is_dir($directory) ||
-	!in_array($mode, ['accept', 'reject-auth'], true)
+	!in_array(
+		$mode,
+		['accept', 'reject-auth', 'accept-no-auth'],
+		true
+	)
 ) {
 	exit(1);
 }
@@ -349,11 +365,9 @@ try {
 			$directory,
 			$mode
 		);
-	}
-	finally {
+	} finally {
 		fclose($connection);
 	}
-}
-finally {
+} finally {
 	fclose($server);
 }

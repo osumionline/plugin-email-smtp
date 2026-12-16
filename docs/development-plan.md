@@ -52,14 +52,14 @@ Compatibility targets must be verified before release.
 | ID       | Description                       | Status      |
 | -------- | --------------------------------- | ----------- |
 | SMTP-S01 | Configurable SMTP timeouts        | Pending     |
-| SMTP-S02 | Secure logs and results           | In progress |
+| SMTP-S02 | Secure logs and results           | Completed   |
 | SMTP-S03 | HTML and plain text messages      | Pending     |
 | SMTP-S04 | Internationalization and fallback | Completed   |
-| SMTP-S05 | Configurable sender               | Pending     |
+| SMTP-S05 | Configurable sender               | In progress |
 | SMTP-S06 | Dependency modernization          | Completed   |
 | SMTP-S07 | Automated tests and CI            | Completed   |
-| SMTP-S08 | Configuration validation          | Pending     |
-| SMTP-S09 | Send state and results            | In progress |
+| SMTP-S08 | Configuration validation          | In progress |
+| SMTP-S09 | Send state and results            | Completed   |
 | SMTP-S10 | Strict typing and API consistency | Completed   |
 | SMTP-S11 | Recipient, CC and BCC semantics   | Pending     |
 
@@ -74,8 +74,8 @@ Compatibility targets must be verified before release.
 | 01.3  | GitHub Actions                          | Completed   |
 | 02    | Dependency compatibility validation     | Completed   |
 | 03    | Internationalization and typing         | Completed   |
-| 04    | Secure logging and send results         | In progress |
-| 05    | Configuration and sender                | Pending     |
+| 04    | Secure logging and send results         | Completed   |
+| 05    | Configuration and sender                | In progress |
 | 06    | HTML, plain text and MIME               | Pending     |
 | 07    | SMTP timeouts                           | Pending     |
 | 08    | Recipient semantics                     | Pending     |
@@ -504,6 +504,102 @@ public send results and operational logs.
 
 Do not introduce additional production dependencies
 or a separate logging abstraction.
+
+### SMTP-D23: Secure results validation
+
+Block 04 was validated successfully.
+
+All thirty tests passed in each of the four
+GitHub Actions compatibility environments.
+
+All dependency audits passed.
+
+Validation commit: fe5c2a0.
+Workflow run: 49763274911.
+
+SMTP-S02 and SMTP-S09 are completed.
+
+### SMTP-D24: Sender configuration precedence
+
+Resolve default sender information when constructing
+an OEmailSMTP instance.
+
+Sender address precedence:
+
+1. Explicit setFrom() value.
+2. Plugin-specific from configuration.
+3. Framework mailing_from configuration.
+
+Reuse OConfig::getMailingFrom() rather than introducing
+an alternative general sender setting.
+
+Support an optional from_name configuration value.
+
+Preserve existing setFrom() and setFromName()
+behavior.
+
+Do not silently replace invalid configured or explicit
+sender addresses.
+
+Do not use the SMTP username as an implicit sender.
+
+Delegate sender address validation to PHPMailer.
+
+### SMTP-D25: SMTP configuration validation
+
+Allow missing plugin configuration to be represented
+internally as null.
+
+Validate required configuration types and values
+before attempting transport.
+
+Require an integer port between 1 and 65535.
+
+Support PHPMailer's existing encryption constants.
+
+Support optional boolean auth configuration,
+enabled by default.
+
+Require non-empty credentials when authentication
+is enabled.
+
+Do not implement custom SMTP host parsing,
+DNS validation or transport validation.
+
+Preserve PHPMailer's automatic TLS behavior and
+certificate verification defaults.
+
+### SMTP-D26: Pre-transport errors
+
+Introduce two stable public error codes:
+
+- INVALID_CONFIGURATION.
+- INVALID_SENDER.
+
+Validate configuration and sender before attempting
+recipient delivery.
+
+Keep recipient result collections empty when
+pre-transport validation fails.
+
+Do not expose invalid configuration values or sender
+addresses in error results or operational logs.
+
+Invalid configuration types are rejected rather than
+implicitly converted.
+
+### SMTP-D27: Unauthenticated SMTP validation
+
+Extend the local SMTP fixture to support connections
+without authentication.
+
+Verify authenticated and unauthenticated SMTP sends
+using the real PHPMailer transport.
+
+Verify framework default sender configuration
+through real OConfig integration.
+
+No additional production dependencies are required.
 
 ## 10. References
 

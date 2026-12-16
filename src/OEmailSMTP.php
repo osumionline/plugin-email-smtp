@@ -7,6 +7,7 @@ namespace Osumi\OsumiFramework\Plugins;
 use Osumi\OsumiFramework\Log\OLog;
 use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\SMTP;
+use PHPMailer\PHPMailer\Exception as MailerException;
 
 /**
  * Utility class to send emails using SMTP
@@ -16,23 +17,29 @@ class OEmailSMTP {
 
 	public const string NO_RECIPIENTS = 'NO_RECIPIENTS';
 	public const string ERROR_SENDING = 'ERROR_SENDING';
+	public const string INVALID_CONFIGURATION = 'INVALID_CONFIGURATION';
+	public const string INVALID_SENDER = 'INVALID_SENDER';
 
 	private const array ERRORS = [
 		'es' => [
 			self::NO_RECIPIENTS => '¡No hay destinatarios!',
-			self::ERROR_SENDING => 'Error al enviar email.'
+			self::ERROR_SENDING => 'Error al enviar email.',
+			self::INVALID_CONFIGURATION => 'La configuración SMTP no es válida.',
+			self::INVALID_SENDER => 'El remitente no es válido.'
 		],
 		'en' => [
 			self::NO_RECIPIENTS => 'There are no recipients!',
-			self::ERROR_SENDING => 'Error sending the email.'
+			self::ERROR_SENDING => 'Error sending the email.',
+			self::INVALID_CONFIGURATION => 'The SMTP configuration is invalid.',
+			self::INVALID_SENDER => 'The sender is invalid.'
 		]
 	];
 
 	private ?OLog $logger = null;
 	private string $lang = self::DEFAULT_LANGUAGE;
 
-	/** @var array<string, mixed> */
-	private array $smtp_data = [];
+	/** @var array<string, mixed>|null */
+	private ?array $smtp_data = null;
 
 	/** @var array<array-key, string> */
 	private array $recipients = [];
@@ -55,7 +62,8 @@ class OEmailSMTP {
 	private array $result_error = [];
 
 	/**
-	 * Load SMTP configuration and application language.
+	 * Load SMTP configuration, application language
+	 * and default sender information.
 	 */
 	public function __construct() {
 		global $core;
@@ -67,6 +75,22 @@ class OEmailSMTP {
 		$this->smtp_data = $core->config->getPluginConfig(
 			'email_smtp'
 		);
+
+		$data = $this->smtp_data ?? [];
+
+		if (array_key_exists('from', $data)) {
+			$this->from = is_string($data['from'])
+				? $data['from']
+				: '';
+		} else {
+			$this->from = $core->config->getMailingFrom();
+		}
+
+		$from_name = $data['from_name'] ?? null;
+
+		$this->from_name = is_string($from_name)
+			? $from_name
+			: null;
 	}
 
 	/**
@@ -401,6 +425,173 @@ class OEmailSMTP {
 	}
 
 	/**
+	 * Validate and resolve the SMTP configuration.
+	 *
+	 * Transport-specific validation remains PHPMailer's
+	 * responsibility.
+	 *
+	 * @return array{
+	 *     host: string,
+	 *     port: int,
+	 *     secure: string,
+	 *     auth: bool,
+	 *     user: string,
+	 *     pass: string
+	 * }|null
+	 */
+	private function getValidatedSmtpConfig(): ?array {
+		$data = $this->smtp_data;
+
+		if ($data === null) {
+			return null;
+		}
+
+		$host = $data['host'] ?? null;
+		$port = $data['port'] ?? null;
+		$secure = $data['secure'] ?? null;
+
+		$auth = array_key_exists('auth', $data)
+			? $data['auth']
+			: true;
+
+		$user = array_key_exists('user', $data)
+			? $data['user']
+			: '';
+
+		$pass = array_key_exists('pass', $data)
+			? $data['pass']
+			: '';
+
+		if (
+			!is_string($host) ||
+			trim($host) === '' ||
+			str_contains($host, "\r") ||
+			str_contains($host, "\n") ||
+			str_contains($host, "\0")
+		) {
+			return null;
+		}
+
+		if (
+			!is_int($port) ||
+			$port < 1 ||
+			$port > 65535
+		) {
+			return null;
+		}
+
+		if (
+			!is_string($secure) ||
+			!in_array(
+				$secure,
+				[
+					'',
+					PHPMailer::ENCRYPTION_STARTTLS,
+					PHPMailer::ENCRYPTION_SMTPS
+				],
+				true
+			)
+		) {
+			return null;
+		}
+
+		if (!is_bool($auth)) {
+			return null;
+		}
+
+		if (!is_string($user) || !is_string($pass)) {
+			return null;
+		}
+
+		if (
+			$auth &&
+			(trim($user) === '' || $pass === '')
+		) {
+			return null;
+		}
+
+		if (
+			array_key_exists('from', $data) &&
+			!is_string($data['from'])
+		) {
+			return null;
+		}
+
+		if (
+			array_key_exists('from_name', $data) &&
+			$data['from_name'] !== null &&
+			!is_string($data['from_name'])
+		) {
+			return null;
+		}
+
+		return [
+			'host' => $host,
+			'port' => $port,
+			'secure' => $secure,
+			'auth' => $auth,
+			'user' => $auth ? $user : '',
+			'pass' => $auth ? $pass : ''
+		];
+	}
+
+	/**
+	 * Check whether PHPMailer accepts the configured sender.
+	 *
+	 * This check does not initiate a transport operation.
+	 *
+	 * @return bool Whether the sender is accepted.
+	 */
+	private function isSenderValid(): bool {
+		try {
+			$mail = new PHPMailer(true);
+
+			$mail->SMTPDebug = SMTP::DEBUG_OFF;
+
+			return $mail->setFrom(
+				$this->getFrom(),
+				$this->getFromName() ?? ''
+			);
+		} catch (MailerException) {
+			return false;
+		}
+	}
+
+	/**
+	 * Reject a send operation before attempting transport.
+	 *
+	 * @param string $code Stable error code.
+	 * @param int $recipient_count Number of primary recipients.
+	 *
+	 * @return array{
+	 *     status: 'error',
+	 *     mens: string,
+	 *     code: string
+	 * }
+	 */
+	private function rejectSend(
+		string $code,
+		int $recipient_count
+	): array {
+		$this->log(
+			'ERROR',
+			sprintf(
+				'SMTP send finished: code=%s; ' .
+					'recipients=%d; successful=0; ' .
+					'failed=0; attempted=0.',
+				$code,
+				$recipient_count
+			)
+		);
+
+		return [
+			'status' => 'error',
+			'mens' => $this->getErrorMessage($code),
+			'code' => $code
+		];
+	}
+
+	/**
 	 * Create a new PHPMailer instance with exceptions enabled.
 	 *
 	 * @return PHPMailer
@@ -432,19 +623,26 @@ class OEmailSMTP {
 		$recipient_count = count($list);
 
 		if ($recipient_count === 0) {
-			$this->log(
-				'ERROR',
-				'SMTP send finished: code=NO_RECIPIENTS; ' .
-					'recipients=0; successful=0; failed=0.'
+			return $this->rejectSend(
+				self::NO_RECIPIENTS,
+				$recipient_count
 			);
+		}
 
-			return [
-				'status' => 'error',
-				'mens' => $this->getErrorMessage(
-					self::NO_RECIPIENTS
-				),
-				'code' => self::NO_RECIPIENTS
-			];
+		$smtp_config = $this->getValidatedSmtpConfig();
+
+		if ($smtp_config === null) {
+			return $this->rejectSend(
+				self::INVALID_CONFIGURATION,
+				$recipient_count
+			);
+		}
+
+		if (!$this->isSenderValid()) {
+			return $this->rejectSend(
+				self::INVALID_SENDER,
+				$recipient_count
+			);
 		}
 
 		$this->log(
@@ -464,12 +662,12 @@ class OEmailSMTP {
 
 				$mail->SMTPDebug = SMTP::DEBUG_OFF;
 				$mail->CharSet = 'UTF-8';
-				$mail->Host = $this->smtp_data['host'];
-				$mail->Port = $this->smtp_data['port'];
-				$mail->SMTPSecure = $this->smtp_data['secure'];
-				$mail->SMTPAuth = true;
-				$mail->Username = $this->smtp_data['user'];
-				$mail->Password = $this->smtp_data['pass'];
+				$mail->Host = $smtp_config['host'];
+				$mail->Port = $smtp_config['port'];
+				$mail->SMTPSecure = $smtp_config['secure'];
+				$mail->SMTPAuth = $smtp_config['auth'];
+				$mail->Username = $smtp_config['user'];
+				$mail->Password = $smtp_config['pass'];
 
 				if ($this->getFromName() === null) {
 					$mail->setFrom(
