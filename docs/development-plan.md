@@ -65,22 +65,22 @@ Compatibility targets must be verified before release.
 
 ## 6. Implementation roadmap
 
-| Block | Scope                                   | Status      |
-| ----- | --------------------------------------- | ----------- |
-| 00    | Initial audit and planning              | Completed   |
-| 01.1  | Documentation, dependencies and PHPUnit | Completed   |
-| 01.2a | Simulated PHPMailer transport           | Completed   |
-| 01.2b | Local SMTP integration fixture          | Completed   |
-| 01.3  | GitHub Actions                          | Completed   |
-| 02    | Dependency compatibility validation     | Completed   |
-| 03    | Internationalization and typing         | Completed   |
-| 04    | Secure logging and send results         | Completed   |
-| 05    | Configuration and sender                | Completed   |
-| 06    | HTML, plain text and MIME               | Completed   |
-| 07    | SMTP timeouts                           | Completed   |
-| 08    | Recipient semantics                     | Completed   |
-| 09    | Final validation and documentation      | Completed   |
-| 10    | Release preparation and publication     | In progress |
+| Block | Scope                                   | Status    |
+| ----- | --------------------------------------- | --------- |
+| 00    | Initial audit and planning              | Completed |
+| 01.1  | Documentation, dependencies and PHPUnit | Completed |
+| 01.2a | Simulated PHPMailer transport           | Completed |
+| 01.2b | Local SMTP integration fixture          | Completed |
+| 01.3  | GitHub Actions                          | Completed |
+| 02    | Dependency compatibility validation     | Completed |
+| 03    | Internationalization and typing         | Completed |
+| 04    | Secure logging and send results         | Completed |
+| 05    | Configuration and sender                | Completed |
+| 06    | HTML, plain text and MIME               | Completed |
+| 07    | SMTP timeouts                           | Completed |
+| 08    | Recipient semantics                     | Completed |
+| 09    | Final validation and documentation      | Completed |
+| 10    | Release preparation and publication     | Completed |
 
 ## 7. Testing strategy
 
@@ -974,6 +974,99 @@ without development dependencies.
 
 Record publication and installation validation
 before completing block 10.
+
+### SMTP-D48: Release publication
+
+Version 4.0.0 was successfully published
+on December 16, 2026.
+
+Release commit:
+686ce26ad3d4d49b578aecb0bcefd99cb47ff552.
+
+Git tag: v4.0.0.
+
+GitHub release:
+https://github.com/osumionline/plugin-email-smtp/releases/tag/v4.0.0
+
+Packagist package:
+https://packagist.org/packages/osumionline/plugin-email-smtp
+
+Release validation workflow runs:
+
+-   49789470582.
+-   49790090917.
+
+The complete GitHub Actions compatibility
+matrix passed successfully.
+
+The published package metadata was verified.
+
+### SMTP-D49: Published package validation
+
+The maintainer successfully installed version
+4.0.0 from Packagist in an isolated Composer project.
+
+The release smoke test passed successfully.
+
+The published package integrates correctly with
+Osumi Framework without requiring development
+dependencies.
+
+### SMTP-D50: Development completion
+
+All eleven original improvement proposals
+have been implemented, tested and released.
+
+All fourteen implementation blocks are completed.
+
+Final automated test suite:
+
+- 95 unit tests.
+- 14 integration tests.
+- 109 tests in total.
+
+Compatibility validation covers PHP 8.5 and 8.6,
+minimum and latest compatible dependencies,
+and real Osumi Framework 9 integration.
+
+Future Osumi Framework 10 compatibility
+remains subject to validation.
+
+The plugin preserves its original purpose
+as a lightweight integration bridge between
+Osumi Framework and PHPMailer.
+
+No additional production dependencies,
+custom SMTP implementations, persistent queues
+or automatic retry mechanisms were introduced.
+
+Development completed on December 16, 2026.
+
+Final released version: 4.0.0.
+Y después del apartado 10, al final del documento, añade un último apartado:
+
+## 11. Final status
+
+Project status: Completed.
+
+Released version: 4.0.0.
+
+Completion date: 2026-12-16.
+
+Improvement proposals: 11/11 completed.
+
+Implementation blocks: 14/14 completed.
+
+Automated tests: 109.
+
+Release publication: Verified.
+
+Packagist availability: Verified.
+
+Published package smoke test: Passed.
+
+No outstanding implementation tasks remain
+within the scope of this development plan.
 
 ## 10. References
 
