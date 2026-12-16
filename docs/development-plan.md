@@ -30,7 +30,8 @@ its complete public API.
 
 ## 3. Compatibility targets
 
-- PHP 8.2 and later.
+- PHP 8.5 and later.
+- PHPUnit 13.5 for development and testing.
 - Osumi Framework 9.
 - Older compatible OFW installations where possible.
 - Future compatibility with Osumi Framework 10.
@@ -67,8 +68,9 @@ Compatibility targets must be verified before release.
 | Block | Scope | Status |
 |---|---|---|
 | 00 | Initial audit and planning | Completed |
-| 01.1 | Documentation, dependencies and PHPUnit | In progress |
-| 01.2 | Test doubles and SMTP fixtures | Pending |
+| 01.1 | Documentation, dependencies and PHPUnit | Completed |
+| 01.2a | Simulated PHPMailer transport | In progress |
+| 01.2b | Local SMTP integration fixture | Pending |
 | 01.3 | GitHub Actions | Pending |
 | 02 | Dependency compatibility validation | Pending |
 | 03 | Internationalization and typing | Pending |
@@ -129,11 +131,19 @@ Composer security protections must remain enabled.
 
 ### SMTP-D03: PHP compatibility
 
-Retain PHP 8.2 as the minimum supported version unless
-a justified technical requirement makes this impossible.
+PHP 8.5 is the minimum supported version.
 
-Development dependencies may be resolved according to
-the PHP version used to execute the tests.
+This requirement is aligned with current Osumi Framework
+and plugin-websocket development.
+
+PHPUnit 13.5 or later within the 13.x series is required
+for development and testing.
+
+The initial compatibility matrix will cover PHP 8.5
+and PHP 8.6.
+
+The increased minimum PHP version must be considered
+when determining the next plugin release version.
 
 ### SMTP-D04: Release version
 
@@ -141,6 +151,34 @@ The next release version remains undecided.
 
 Evaluate semantic versioning after all compatibility
 checks and implementation work have been completed.
+
+### SMTP-D05: Transport simulation
+
+Use a protected createMailer() method to allow tests
+to provide predefined PHPMailer instances.
+
+The CapturingMailer fixture overrides postSend()
+to simulate transport operations while retaining
+PHPMailer's real message preparation and MIME generation.
+
+Do not introduce a production transport abstraction
+or replicate PHPMailer's public API for testing.
+
+Unexpected fixture usage must never fall back to
+real email delivery.
+
+### SMTP-D06: Initial validation
+
+Block 01.1 was validated by the maintainer using:
+
+- PHP 8.6.0.
+- Composer 2.11.3.
+- PHPMailer 7.5.0.
+- PHPUnit 13.5.2.
+- Eight successful unit tests.
+- No vulnerabilities reported by Composer audit.
+
+Validation commit: b7fb496.
 
 ## 10. References
 

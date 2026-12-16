@@ -4,6 +4,9 @@ namespace Osumi\OsumiFramework\Plugins\Tests\Unit;
 
 use Osumi\OsumiFramework\Plugins\OEmailSMTP;
 use PHPUnit\Framework\TestCase;
+use Osumi\OsumiFramework\Plugins\Tests\Fixtures\CapturingMailer;
+use Osumi\OsumiFramework\Plugins\Tests\Fixtures\TestableEmailSMTP;
+use PHPMailer\PHPMailer\Exception;
 
 final class OEmailSMTPTest extends TestCase {
 	private bool $had_core = false;
@@ -261,4 +264,216 @@ final class OEmailSMTPTest extends TestCase {
 			$this->email->getResultError()
 		);
 	}
+	
+	public function testSendConfiguresMailerCorrectly(): void {
+	$mailer = new CapturingMailer();
+	$email = new TestableEmailSMTP($mailer);
+
+	$email->setFrom(
+		'sender@example.invalid',
+		'Example sender'
+	);
+
+	$email->addRecipient('recipient@example.invalid');
+	$email->setCC('copy@example.invalid');
+	$email->setBCC('hidden@example.invalid');
+	$email->setSubject('Test subject');
+	$email->setMessage('<p>Test message</p>');
+
+	$result = $email->send();
+
+	self::assertSame('ok', $result['status']);
+	self::assertSame('', $result['mens']);
+
+	self::assertSame(
+		['recipient@example.invalid'],
+		$email->getResultOk()
+	);
+
+	self::assertSame([], $email->getResultError());
+
+	self::assertSame('smtp', $mailer->Mailer);
+	self::assertSame('127.0.0.1', $mailer->Host);
+	self::assertSame(1, $mailer->Port);
+	self::assertSame('', $mailer->SMTPSecure);
+	self::assertTrue($mailer->SMTPAuth);
+	self::assertSame('test-user', $mailer->Username);
+	self::assertSame('test-password', $mailer->Password);
+	self::assertSame('UTF-8', $mailer->CharSet);
+
+	self::assertSame(
+		'sender@example.invalid',
+		$mailer->From
+	);
+
+	self::assertSame(
+		'Example sender',
+		$mailer->FromName
+	);
+
+	self::assertSame(
+		[['recipient@example.invalid', '']],
+		$mailer->getToAddresses()
+	);
+
+	self::assertSame(
+		[['copy@example.invalid', '']],
+		$mailer->getCcAddresses()
+	);
+
+	self::assertSame(
+		[['hidden@example.invalid', '']],
+		$mailer->getBccAddresses()
+	);
+
+	self::assertSame(
+		'Test subject',
+		$mailer->Subject
+	);
+
+	self::assertStringContainsString(
+		'<p>Test message</p>',
+		$mailer->Body
+	);
+
+	self::assertStringContainsString(
+		'Subject: Test subject',
+		$mailer->getSentMIMEMessage()
+	);
+
+	self::assertSame(
+		1,
+		$mailer->getTransportCalls()
+	);
+}
+
+public function testSendCreatesSeparateMessages(): void {
+	$first_mailer = new CapturingMailer();
+	$second_mailer = new CapturingMailer();
+
+	$email = new TestableEmailSMTP(
+		$first_mailer,
+		$second_mailer
+	);
+
+	$email->setFrom('sender@example.invalid');
+
+	$email->setRecipients([
+		'first@example.invalid',
+		'second@example.invalid'
+	]);
+
+	$email->setSubject('Test subject');
+	$email->setMessage('<p>Test message</p>');
+
+	$result = $email->send();
+
+	self::assertSame('ok', $result['status']);
+
+	self::assertSame(
+		[
+			'first@example.invalid',
+			'second@example.invalid'
+		],
+		$email->getResultOk()
+	);
+
+	self::assertSame([], $email->getResultError());
+
+	self::assertSame(
+		[['first@example.invalid', '']],
+		$first_mailer->getToAddresses()
+	);
+
+	self::assertSame(
+		[['second@example.invalid', '']],
+		$second_mailer->getToAddresses()
+	);
+
+	self::assertSame(
+		1,
+		$first_mailer->getTransportCalls()
+	);
+
+	self::assertSame(
+		1,
+		$second_mailer->getTransportCalls()
+	);
+}
+
+public function testSendHandlesTransportFailure(): void {
+	$mailer = new CapturingMailer(false);
+	$email = new TestableEmailSMTP($mailer);
+
+	$email->setFrom('sender@example.invalid');
+	$email->addRecipient('recipient@example.invalid');
+	$email->setSubject('Test subject');
+	$email->setMessage('<p>Test message</p>');
+
+	$result = $email->send();
+
+	self::assertSame('error', $result['status']);
+	self::assertNotSame('', $result['mens']);
+
+	self::assertSame([], $email->getResultOk());
+
+	self::assertSame(
+		['recipient@example.invalid'],
+		$email->getResultError()
+	);
+
+	self::assertSame(
+		1,
+		$mailer->getTransportCalls()
+	);
+}
+
+public function testSendContinuesAfterTransportException(): void {
+	$failed_mailer = new CapturingMailer(
+		true,
+		new Exception('Simulated transport failure.')
+	);
+
+	$successful_mailer = new CapturingMailer();
+
+	$email = new TestableEmailSMTP(
+		$failed_mailer,
+		$successful_mailer
+	);
+
+	$email->setFrom('sender@example.invalid');
+
+	$email->setRecipients([
+		'first@example.invalid',
+		'second@example.invalid'
+	]);
+
+	$email->setSubject('Test subject');
+	$email->setMessage('<p>Test message</p>');
+
+	$result = $email->send();
+
+	self::assertSame('error', $result['status']);
+	self::assertNotSame('', $result['mens']);
+
+	self::assertSame(
+		['second@example.invalid'],
+		$email->getResultOk()
+	);
+
+	self::assertSame(
+		['first@example.invalid'],
+		$email->getResultError()
+	);
+
+	self::assertSame(
+		1,
+		$failed_mailer->getTransportCalls()
+	);
+
+	self::assertSame(
+		1,
+		$successful_mailer->getTransportCalls()
+	);
+}
 }

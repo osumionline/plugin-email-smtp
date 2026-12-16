@@ -332,6 +332,15 @@ class OEmailSMTP {
 	private function getErrorMessage(string $key): string {
 		return $this->errors[$this->lang][$key];
 	}
+	
+	/**
+	 * Create a new PHPMailer instance with exceptions enabled.
+	 *
+	 * @return PHPMailer
+	 */
+	protected function createMailer(): PHPMailer {
+		return new PHPMailer(true);
+	}
 
 	/**
 	 * Send email
@@ -352,7 +361,7 @@ class OEmailSMTP {
 
 			foreach ($list as $item) {
 				try {
-					$mail = new PHPMailer(true);
+					$mail = $this->createMailer();
 					$mail->isSMTP();
 
 					$mail->CharSet = 'UTF-8';
