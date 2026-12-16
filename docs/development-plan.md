@@ -79,8 +79,8 @@ Compatibility targets must be verified before release.
 | 06    | HTML, plain text and MIME               | Completed   |
 | 07    | SMTP timeouts                           | Completed   |
 | 08    | Recipient semantics                     | Completed   |
-| 09    | Final validation and documentation      | In progress |
-| 10    | Release preparation and publication     | Pending     |
+| 09    | Final validation and documentation      | Completed   |
+| 10    | Release preparation and publication     | In progress |
 
 ## 7. Testing strategy
 
@@ -930,6 +930,50 @@ from future compatibility targets.
 
 Keep the production plugin focused on its role
 as an OFW and PHPMailer integration bridge.
+
+### SMTP-D45: Final consolidation validation
+
+Block 09 was validated successfully.
+
+All one hundred and nine tests passed in each
+of the four GitHub Actions compatibility environments.
+
+All dependency audits and platform requirement
+checks passed.
+
+Validation commit: 7d55d14.
+Workflow run: 49787863279.
+
+All eleven improvement proposals are completed.
+
+### SMTP-D46: Release approval
+
+The maintainer approved version 4.0.0 as the
+next stable release.
+
+Release preparation started on 2026-12-16.
+
+The release includes all validated functional
+improvements, regression tests and documentation.
+
+### SMTP-D47: Release procedure
+
+Update the Composer version to 4.0.0.
+
+Finalize the changelog and installation documentation.
+
+Validate the release preparation commit through
+the complete compatibility matrix.
+
+Create the v4.0.0 Git tag and GitHub release.
+
+Verify package availability on Packagist.
+
+Perform an isolated installation from Packagist
+without development dependencies.
+
+Record publication and installation validation
+before completing block 10.
 
 ## 10. References
 

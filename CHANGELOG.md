@@ -5,6 +5,8 @@ documented in this file.
 
 ## [Unreleased]
 
+## [4.0.0] - 2026-12-16
+
 ### Added
 
 - Configurable SMTP connection and command timeouts.

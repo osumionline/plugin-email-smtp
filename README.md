@@ -28,6 +28,17 @@ dentro de la rama 9.x.
 La compatibilidad con Osumi Framework 10 es
 un objetivo de diseño, pendiente de validación.
 
+## Instalación
+
+Para instalar el plugin en una aplicación Osumi Framework:
+
+```bash
+composer require osumionline/plugin-email-smtp:^4.0
+```
+
+Si actualizas desde la versión 3.1.0, consulta primero
+la [guía de migración a 4.0.0](docs/migration-4.0.md).
+
 ## Configuración
 
 La configuración SMTP se establece en el archivo
