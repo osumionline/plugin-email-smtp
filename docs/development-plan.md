@@ -49,38 +49,38 @@ Compatibility targets must be verified before release.
 
 ## 5. Improvement registry
 
-| ID | Description | Status |
-|---|---|---|
-| SMTP-S01 | Configurable SMTP timeouts | Pending |
-| SMTP-S02 | Secure logs and results | Pending |
-| SMTP-S03 | HTML and plain text messages | Pending |
-| SMTP-S04 | Internationalization and fallback | Pending |
-| SMTP-S05 | Configurable sender | Pending |
-| SMTP-S06 | Dependency modernization | In progress |
-| SMTP-S07 | Automated tests and CI | In progress |
-| SMTP-S08 | Configuration validation | Pending |
-| SMTP-S09 | Send state and results | Pending |
-| SMTP-S10 | Strict typing and API consistency | Pending |
-| SMTP-S11 | Recipient, CC and BCC semantics | Pending |
+| ID       | Description                       | Status      |
+| -------- | --------------------------------- | ----------- |
+| SMTP-S01 | Configurable SMTP timeouts        | Pending     |
+| SMTP-S02 | Secure logs and results           | Pending     |
+| SMTP-S03 | HTML and plain text messages      | Pending     |
+| SMTP-S04 | Internationalization and fallback | Pending     |
+| SMTP-S05 | Configurable sender               | Pending     |
+| SMTP-S06 | Dependency modernization          | In progress |
+| SMTP-S07 | Automated tests and CI            | In progress |
+| SMTP-S08 | Configuration validation          | Pending     |
+| SMTP-S09 | Send state and results            | Pending     |
+| SMTP-S10 | Strict typing and API consistency | Pending     |
+| SMTP-S11 | Recipient, CC and BCC semantics   | Pending     |
 
 ## 6. Implementation roadmap
 
-| Block | Scope | Status |
-|---|---|---|
-| 00 | Initial audit and planning | Completed |
-| 01.1 | Documentation, dependencies and PHPUnit | Completed |
-| 01.2a | Simulated PHPMailer transport | Completed |
-| 01.2b | Local SMTP integration fixture | In progress |
-| 01.3 | GitHub Actions | Pending |
-| 02 | Dependency compatibility validation | Pending |
-| 03 | Internationalization and typing | Pending |
-| 04 | Secure logging and send results | Pending |
-| 05 | Configuration and sender | Pending |
-| 06 | HTML, plain text and MIME | Pending |
-| 07 | SMTP timeouts | Pending |
-| 08 | Recipient semantics | Pending |
-| 09 | Final validation and documentation | Pending |
-| 10 | Release preparation and publication | Pending |
+| Block | Scope                                   | Status      |
+| ----- | --------------------------------------- | ----------- |
+| 00    | Initial audit and planning              | Completed   |
+| 01.1  | Documentation, dependencies and PHPUnit | Completed   |
+| 01.2a | Simulated PHPMailer transport           | Completed   |
+| 01.2b | Local SMTP integration fixture          | Completed   |
+| 01.3  | GitHub Actions                          | In progress |
+| 02    | Dependency compatibility validation     | Pending     |
+| 03    | Internationalization and typing         | Pending     |
+| 04    | Secure logging and send results         | Pending     |
+| 05    | Configuration and sender                | Pending     |
+| 06    | HTML, plain text and MIME               | Pending     |
+| 07    | SMTP timeouts                           | Pending     |
+| 08    | Recipient semantics                     | Pending     |
+| 09    | Final validation and documentation      | Pending     |
+| 10    | Release preparation and publication     | Pending     |
 
 ## 7. Testing strategy
 
@@ -217,6 +217,54 @@ The fixture is a development tool and must never
 be used as a production SMTP server.
 
 No additional production dependencies are required.
+
+### SMTP-D09: Integration fixture validation
+
+Block 01.2b was validated by the maintainer.
+
+- Twelve successful unit tests.
+- Two successful integration tests.
+- Fourteen successful tests in total.
+- Real PHPMailer SMTP transport exercised locally.
+- SMTP authentication failure scenario covered.
+- SMTP envelope and MIME capture covered.
+- BCC header privacy covered.
+- No additional production dependencies.
+
+Validation commit: ca27411.
+
+### SMTP-D10: Continuous integration
+
+Use GitHub Actions to validate the plugin on
+PHP 8.5 and PHP 8.6.
+
+The workflow runs on push, pull request and
+manual dispatch events.
+
+Each matrix job must:
+
+- Validate Composer metadata.
+- Resolve compatible dependencies.
+- Report installed versions.
+- Check platform requirements.
+- Check integration test requirements.
+- Lint PHP source and test files.
+- Execute unit tests.
+- Execute integration tests.
+- Audit dependencies.
+
+Matrix jobs must run independently.
+
+Each job has a ten-minute execution limit.
+
+The workflow requires read-only repository access
+and no secrets or external SMTP services.
+
+Use the same GitHub Actions conventions as
+plugin-websocket where applicable.
+
+Real OFW compatibility validation will be addressed
+during block 02.
 
 ## 10. References
 

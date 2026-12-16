@@ -1,0 +1,90 @@
+name: Tests
+
+on:
+    push:
+    pull_request:
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+jobs:
+    tests:
+        name: PHP ${{ matrix.php }}
+
+        runs-on: ubuntu-latest
+
+        timeout-minutes: 10
+
+        strategy:
+            fail-fast: false
+            matrix:
+                php:
+                    - '8.5'
+                    - '8.6'
+
+        steps:
+            - name: Checkout repository
+              uses: actions/checkout@v7
+
+            - name: Set up PHP
+              uses: shivammathur/setup-php@v2
+              with:
+                  php-version: ${{ matrix.php }}
+                  extensions: mbstring, dom, xml, xmlwriter, openssl
+                  coverage: none
+                  tools: composer:v2
+
+            - name: Validate Composer metadata
+              run: composer validate --no-check-lock
+
+            - name: Install dependencies
+              run: composer update --no-interaction --prefer-dist --no-progress
+
+            - name: Show resolved versions
+              run: |
+                  php -v
+                  composer --version
+                  composer show phpmailer/phpmailer
+                  composer show phpunit/phpunit
+
+            - name: Check platform requirements
+              run: composer check-platform-reqs
+
+            - name: Check integration test requirements
+              run: |
+                  php -r '
+                    $functions = [
+                      "proc_open",
+                      "proc_get_status",
+                      "proc_terminate",
+                      "proc_close",
+                      "stream_socket_server",
+                      "stream_socket_accept"
+                    ];
+
+                    foreach ($functions as $function) {
+                      if (!function_exists($function)) {
+                        fwrite(
+                          STDERR,
+                          "Required function unavailable: " .
+                          $function .
+                          PHP_EOL
+                        );
+
+                        exit(1);
+                      }
+                    }
+                  '
+
+            - name: Lint PHP files
+              run: find src tests -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+
+            - name: Unit tests
+              run: composer test:unit
+
+            - name: Integration tests
+              run: composer test:integration
+
+            - name: Audit dependencies
+              run: composer audit --no-interaction

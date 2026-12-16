@@ -1,8 +1,10 @@
-Osumi Framework Plugins: `OEmailSMTP`
+# Osumi Framework Plugins: `OEmailSMTP`
+
+[![Tests](https://github.com/osumionline/plugin-email-smtp/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/osumionline/plugin-email-smtp/actions/workflows/tests.yml)
 
 Este plugin añade la clase `OEmailSMTP` al framework con la que se pueden enviar emails usando la librería `PHPMailer`. Usando esta librería se pueden realizar envíos mediante SMTP con servicios como, por ejemplo, GMail. La consiguración se realiza en el archivo `Config.json` general de la aplicación.
 
-Configuración
+## Configuración
 
 ```json
 {
@@ -19,7 +21,7 @@ Configuración
 }
 ```
 
-Uso del plugin
+## Uso del plugin
 
 ```php
 $email = new OEmailSMTP();
@@ -54,3 +56,51 @@ $email->send();
 $usuarios_correctos = $email->getResultOk();
 $usuarios_error = $email->getResultError();
 ```
+
+## Desarrollo
+
+Requisitos para el desarrollo del plugin:
+
+- PHP 8.5 o superior.
+- Composer 2.
+- PHPUnit 13.5 o superior dentro de la rama 13.x.
+
+Instalación de dependencias:
+
+```bash
+composer update
+```
+
+Ejecutar todas las pruebas:
+
+```bash
+composer test
+```
+
+Ejecutar únicamente las pruebas unitarias:
+
+```bash
+composer test:unit
+```
+
+Ejecutar únicamente las pruebas de integración:
+
+```bash
+composer test:integration
+```
+
+Auditar las dependencias:
+
+```bash
+composer audit
+```
+
+Las pruebas de integración utilizan un servidor SMTP
+simulado que escucha exclusivamente en localhost,
+con un puerto dinámico y credenciales ficticias.
+
+No se realizan envíos de correo a destinatarios reales
+ni se necesitan servicios SMTP externos.
+
+El plan de desarrollo se encuentra en
+[docs/development-plan.md](docs/development-plan.md).
