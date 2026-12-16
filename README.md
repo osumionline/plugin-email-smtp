@@ -57,6 +57,70 @@ $usuarios_correctos = $email->getResultOk();
 $usuarios_error = $email->getResultError();
 ```
 
+## Resultados de envío
+
+El método `send()` devuelve un array con tres campos:
+
+- `status`: `ok` o `error`.
+- `mens`: mensaje localizado o cadena vacía.
+- `code`: código estable de error o `null`.
+
+Ejemplo:
+
+```php
+$result = $email->send();
+
+if ($result['status'] === 'error') {
+    // Handle the error using $result['code'].
+}
+```
+
+Códigos disponibles:
+
+| Código          | Descripción                  |
+| --------------- | ---------------------------- |
+| `null`          | Operación correcta           |
+| `NO_RECIPIENTS` | No hay destinatarios         |
+| `ERROR_SENDING` | Uno o más envíos han fallado |
+
+Los códigos de error están disponibles como constantes
+públicas de `OEmailSMTP`.
+
+Los métodos `getResultOk()` y `getResultError()` devuelven
+las direcciones de los destinatarios principales asociadas
+a la última operación de envío.
+
+Los resultados se reinician al comenzar cada llamada
+a `send()`.
+
+Un envío correcto no garantiza la entrega final al
+buzón del destinatario.
+
+Un envío incorrecto tampoco garantiza que el servidor
+SMTP no haya aceptado el mensaje.
+
+El plugin no realiza reintentos automáticos.
+
+## Seguridad y logging
+
+Los resultados de `send()` no incluyen direcciones de
+correo, credenciales, contenido de mensajes ni detalles
+originales de las excepciones de PHPMailer.
+
+Los arrays de destinatarios obtenidos mediante
+`getResultOk()` y `getResultError()` están destinados
+al uso interno de la aplicación y no deben exponerse
+directamente en respuestas públicas.
+
+El plugin utiliza OLog y respeta los niveles de logging
+configurados en Osumi Framework.
+
+Los logs incluyen exclusivamente información operativa
+como códigos de resultado y cantidades de destinatarios.
+
+Las trazas de depuración del protocolo SMTP permanecen
+desactivadas.
+
 ## Internacionalización
 
 Los mensajes de error propios de OEmailSMTP utilizan

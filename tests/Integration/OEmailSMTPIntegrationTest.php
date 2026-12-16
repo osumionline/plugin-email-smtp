@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 namespace Osumi\OsumiFramework\Plugins\Tests\Integration;
 
+use RuntimeException;
+use PHPUnit\Framework\TestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Osumi\OsumiFramework\Plugins\OEmailSMTP;
 use Osumi\OsumiFramework\Plugins\Tests\Fixtures\LocalSmtpServer;
 use Osumi\OsumiFramework\Core\OConfig;
 use Osumi\OsumiFramework\Core\OCore;
-use RuntimeException;
-use PHPUnit\Framework\TestCase;
 
 final class OEmailSMTPIntegrationTest extends TestCase {
 	private bool $had_core = false;
@@ -273,25 +274,15 @@ final class OEmailSMTPIntegrationTest extends TestCase {
 		self::assertNull(
 			$this->server->getCapturedMessage()
 		);
-	}
-
-	public function testSendIntegratesWithFrameworkLogger(): void {
-		$email = $this->createEmail(
-			'accept',
-			'ALL'
-		);
-
-		$result = $email->send();
 
 		self::assertSame(
-			'ok',
-			$result['status']
+			OEmailSMTP::ERROR_SENDING,
+			$result['code']
 		);
 
-		self::assertNotNull($this->server);
-
-		self::assertNotNull(
-			$this->server->getCapturedMessage()
+		self::assertSame(
+			'Error al enviar email.',
+			$result['mens']
 		);
 
 		self::assertNotNull($this->base_dir);
@@ -305,13 +296,126 @@ final class OEmailSMTPIntegrationTest extends TestCase {
 
 		self::assertIsString($content);
 
-		self::assertNotSame(
-			'',
-			trim($content)
+		self::assertStringContainsString(
+			'[ERROR]',
+			$content
 		);
 
 		self::assertStringContainsString(
+			'code=ERROR_SENDING',
+			$content
+		);
+
+		self::assertStringNotContainsString(
 			'[DEBUG]',
+			$content
+		);
+
+		self::assertStringNotContainsString(
+			'recipient@example.invalid',
+			$content
+		);
+
+		self::assertStringNotContainsString(
+			'test-user',
+			$content
+		);
+
+		self::assertStringNotContainsString(
+			'test-password',
+			$content
+		);
+
+		self::assertStringNotContainsString(
+			'Authentication rejected',
+			$content
+		);
+	}
+
+	/**
+	 * @return array<string, array{string, bool, bool}>
+	 */
+	public static function logLevelProvider(): array {
+		return [
+			'all' => ['ALL', true, true],
+			'debug' => ['DEBUG', true, true],
+			'info' => ['INFO', false, true],
+			'error' => ['ERROR', false, false]
+		];
+	}
+
+	#[DataProvider('logLevelProvider')]
+	public function testSendIntegratesWithFrameworkLogger(
+		string $level,
+		bool $expect_debug,
+		bool $expect_info
+	): void {
+		$email = $this->createEmail(
+			'accept',
+			$level
+		);
+
+		$result = $email->send();
+
+		self::assertSame(
+			[
+				'status' => 'ok',
+				'mens' => '',
+				'code' => null
+			],
+			$result
+		);
+
+		self::assertNotNull($this->server);
+
+		self::assertNotNull(
+			$this->server->getCapturedMessage()
+		);
+
+		self::assertNotNull($this->base_dir);
+
+		$log_path = $this->base_dir .
+			'ofw/logs/smtp-test.log';
+
+		if (!$expect_debug && !$expect_info) {
+			self::assertFileDoesNotExist($log_path);
+
+			return;
+		}
+
+		self::assertFileExists($log_path);
+
+		$content = file_get_contents($log_path);
+
+		self::assertIsString($content);
+
+		self::assertSame(
+			$expect_debug,
+			str_contains($content, '[DEBUG]')
+		);
+
+		self::assertSame(
+			$expect_info,
+			str_contains($content, '[INFO]')
+		);
+
+		self::assertStringNotContainsString(
+			'[ERROR]',
+			$content
+		);
+
+		self::assertStringContainsString(
+			'code=OK',
+			$content
+		);
+
+		self::assertStringNotContainsString(
+			'recipient@example.invalid',
+			$content
+		);
+
+		self::assertStringNotContainsString(
+			'sender@example.invalid',
 			$content
 		);
 	}

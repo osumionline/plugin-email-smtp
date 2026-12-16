@@ -6,6 +6,7 @@ namespace Osumi\OsumiFramework\Plugins;
 
 use Osumi\OsumiFramework\Log\OLog;
 use PHPMailer\PHPMailer\PHPMailer;
+use PHPMailer\PHPMailer\SMTP;
 
 /**
  * Utility class to send emails using SMTP
@@ -13,22 +14,21 @@ use PHPMailer\PHPMailer\PHPMailer;
 class OEmailSMTP {
 	private const string DEFAULT_LANGUAGE = 'en';
 
-	private const string NO_RECIPIENTS = 'NO_RECIPIENTS';
-	private const string ERROR_SENDING = 'ERROR_SENDING';
+	public const string NO_RECIPIENTS = 'NO_RECIPIENTS';
+	public const string ERROR_SENDING = 'ERROR_SENDING';
 
 	private const array ERRORS = [
 		'es' => [
 			self::NO_RECIPIENTS => '¡No hay destinatarios!',
-			self::ERROR_SENDING => 'Error al enviar email a: '
+			self::ERROR_SENDING => 'Error al enviar email.'
 		],
 		'en' => [
 			self::NO_RECIPIENTS => 'There are no recipients!',
-			self::ERROR_SENDING => 'Error sending the email to: '
+			self::ERROR_SENDING => 'Error sending the email.'
 		]
 	];
 
-	private bool $debug = false;
-	private ?OLog $l = null;
+	private ?OLog $logger = null;
 	private string $lang = self::DEFAULT_LANGUAGE;
 
 	/** @var array<string, mixed> */
@@ -55,19 +55,10 @@ class OEmailSMTP {
 	private array $result_error = [];
 
 	/**
-	 * Load the logger, SMTP configuration and application
-	 * language on startup.
+	 * Load SMTP configuration and application language.
 	 */
 	public function __construct() {
 		global $core;
-
-		$this->debug = (
-			$core->config->getLog('level') === 'ALL'
-		);
-
-		if ($this->debug) {
-			$this->l = new OLog();
-		}
 
 		$this->lang = $this->normalizeLanguage(
 			$core->config->getLang()
@@ -79,14 +70,28 @@ class OEmailSMTP {
 	}
 
 	/**
-	 * Log internal plugin information.
+	 * Write a sanitized operational log entry.
 	 *
-	 * @param string $str Message to log.
+	 * Logging failures must not alter the send result.
+	 *
+	 * @param string $level Log level.
+	 * @param string $message Sanitized log message.
 	 * @return void
 	 */
-	private function log(string $str): void {
-		if ($this->debug && $this->l !== null) {
-			$this->l->debug($str);
+	private function log(
+		string $level,
+		string $message
+	): void {
+		try {
+			$this->logger ??= new OLog('OEmailSMTP');
+
+			match ($level) {
+				'DEBUG' => $this->logger->debug($message),
+				'INFO' => $this->logger->info($message),
+				'ERROR' => $this->logger->error($message)
+			};
+		} catch (\Throwable) {
+			// Logging failures must not affect email sending.
 		}
 	}
 
@@ -407,72 +412,132 @@ class OEmailSMTP {
 	/**
 	 * Send an email independently to each primary recipient.
 	 *
-	 * @return array{status: 'ok'|'error', mens: string}
+	 * Results are reset before every send operation.
+	 *
+	 * Successful sends do not guarantee final delivery.
+	 * Failed sends do not guarantee that the SMTP server
+	 * never accepted the message.
+	 *
+	 * @return array{
+	 *     status: 'ok'|'error',
+	 *     mens: string,
+	 *     code: string|null
+	 * }
 	 */
 	public function send(): array {
-		$ret = ['status' => 'ok', 'mens' => ''];
+		$this->result_ok = [];
+		$this->result_error = [];
 
-		// If there are no recipients, return error
-		if (count($this->getRecipients()) == 0) {
-			$ret['status'] = 'error';
-			$ret['mens'] = $this->getErrorMessage(self::NO_RECIPIENTS);
-		} else {
-			$list = $this->getRecipients();
-			$this->log('[OEmailSMTP] - Sending emails to ' . count($list) . ' addresses.');
+		$list = $this->getRecipients();
+		$recipient_count = count($list);
 
-			foreach ($list as $item) {
-				try {
-					$mail = $this->createMailer();
-					$mail->isSMTP();
+		if ($recipient_count === 0) {
+			$this->log(
+				'ERROR',
+				'SMTP send finished: code=NO_RECIPIENTS; ' .
+					'recipients=0; successful=0; failed=0.'
+			);
 
-					$mail->CharSet = 'UTF-8';
-					$mail->Host = $this->smtp_data['host'];
-					$mail->Port = $this->smtp_data['port'];
-					$mail->SMTPSecure = $this->smtp_data['secure'];
-					$mail->SMTPAuth = true;
-					$mail->Username = $this->smtp_data['user'];
-					$mail->Password = $this->smtp_data['pass'];
-					if (is_null($this->getFromName())) {
-						$mail->setFrom($this->getFrom());
-					} else {
-						$mail->setFrom($this->getFrom(), $this->getFromName());
-					}
-					if (!is_null($this->getCC())) {
-						$mail->addCC($this->getCC());
-					}
-					if (!is_null($this->getBCC())) {
-						$mail->addBCC($this->getBCC());
-					}
-					$mail->addAddress($item);
-					$mail->Subject = $this->getSubject();
-					$mail->msgHTML($this->getMessage());
+			return [
+				'status' => 'error',
+				'mens' => $this->getErrorMessage(
+					self::NO_RECIPIENTS
+				),
+				'code' => self::NO_RECIPIENTS
+			];
+		}
 
-					if (count($this->attachments) > 0) {
-						foreach ($this->attachments as $attachment) {
-							$mail->addAttachment($attachment);
-						}
-					}
+		$this->log(
+			'DEBUG',
+			sprintf(
+				'SMTP send started: recipients=%d.',
+				$recipient_count
+			)
+		);
 
-					if ($mail->send()) {
-						$this->addResultOk($item);
-						$this->log('Email sent to: ' . $item);
-					} else {
-						$this->addResultError($item);
-						$ret['status'] = 'error';
-						$ret['mens'] .= $this->getErrorMessage(self::ERROR_SENDING) . $item . ' - ';
-						$this->log('Error sending email to: ' . $item);
-					}
-				} catch (\Exception $e) {
-					$this->addResultError($item);
-					$ret['status'] = 'error';
-					$ret['mens'] .= $this->getErrorMessage(self::ERROR_SENDING) . $item . ' - Error: ' . $e->getMessage();
-					$this->log('Error sending email to: "' . $item . '": ' . $e->getMessage());
+		foreach ($list as $item) {
+			$sent = false;
+
+			try {
+				$mail = $this->createMailer();
+				$mail->isSMTP();
+
+				$mail->SMTPDebug = SMTP::DEBUG_OFF;
+				$mail->CharSet = 'UTF-8';
+				$mail->Host = $this->smtp_data['host'];
+				$mail->Port = $this->smtp_data['port'];
+				$mail->SMTPSecure = $this->smtp_data['secure'];
+				$mail->SMTPAuth = true;
+				$mail->Username = $this->smtp_data['user'];
+				$mail->Password = $this->smtp_data['pass'];
+
+				if ($this->getFromName() === null) {
+					$mail->setFrom(
+						$this->getFrom()
+					);
+				} else {
+					$mail->setFrom(
+						$this->getFrom(),
+						$this->getFromName()
+					);
 				}
 
+				if ($this->getCC() !== null) {
+					$mail->addCC($this->getCC());
+				}
+
+				if ($this->getBCC() !== null) {
+					$mail->addBCC($this->getBCC());
+				}
+
+				$mail->addAddress($item);
+				$mail->Subject = $this->getSubject();
+				$mail->msgHTML($this->getMessage());
+
+				foreach ($this->getAttachments() as $attachment) {
+					$mail->addAttachment($attachment);
+				}
+
+				$sent = $mail->send();
+			} catch (\Exception) {
+				// Never expose raw transport exceptions.
+				$sent = false;
+			} finally {
 				$mail = null;
+			}
+
+			if ($sent) {
+				$this->addResultOk($item);
+			} else {
+				$this->addResultError($item);
 			}
 		}
 
-		return $ret;
+		$successful_count = count($this->result_ok);
+		$failed_count = count($this->result_error);
+
+		$code = $failed_count > 0
+			? self::ERROR_SENDING
+			: null;
+
+		$this->log(
+			$code === null ? 'INFO' : 'ERROR',
+			sprintf(
+				'SMTP send finished: code=%s; ' .
+					'recipients=%d; successful=%d; failed=%d.',
+				$code ?? 'OK',
+				$recipient_count,
+				$successful_count,
+				$failed_count
+			)
+		);
+
+		return [
+			'status' => $code === null ? 'ok' : 'error',
+			'mens' => $code === null
+				? ''
+				: $this->getErrorMessage($code),
+			'code' => $code
+		];
 	}
 }

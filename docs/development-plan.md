@@ -52,15 +52,15 @@ Compatibility targets must be verified before release.
 | ID       | Description                       | Status      |
 | -------- | --------------------------------- | ----------- |
 | SMTP-S01 | Configurable SMTP timeouts        | Pending     |
-| SMTP-S02 | Secure logs and results           | Pending     |
+| SMTP-S02 | Secure logs and results           | In progress |
 | SMTP-S03 | HTML and plain text messages      | Pending     |
-| SMTP-S04 | Internationalization and fallback | In progress |
+| SMTP-S04 | Internationalization and fallback | Completed   |
 | SMTP-S05 | Configurable sender               | Pending     |
 | SMTP-S06 | Dependency modernization          | Completed   |
 | SMTP-S07 | Automated tests and CI            | Completed   |
 | SMTP-S08 | Configuration validation          | Pending     |
-| SMTP-S09 | Send state and results            | Pending     |
-| SMTP-S10 | Strict typing and API consistency | In progress |
+| SMTP-S09 | Send state and results            | In progress |
+| SMTP-S10 | Strict typing and API consistency | Completed   |
 | SMTP-S11 | Recipient, CC and BCC semantics   | Pending     |
 
 ## 6. Implementation roadmap
@@ -73,8 +73,8 @@ Compatibility targets must be verified before release.
 | 01.2b | Local SMTP integration fixture          | Completed   |
 | 01.3  | GitHub Actions                          | Completed   |
 | 02    | Dependency compatibility validation     | Completed   |
-| 03    | Internationalization and typing         | In progress |
-| 04    | Secure logging and send results         | Pending     |
+| 03    | Internationalization and typing         | Completed   |
+| 04    | Secure logging and send results         | In progress |
 | 05    | Configuration and sender                | Pending     |
 | 06    | HTML, plain text and MIME               | Pending     |
 | 07    | SMTP timeouts                           | Pending     |
@@ -408,6 +408,102 @@ external subclasses overriding that method.
 
 Account for this when determining the next
 major release and migration documentation.
+
+### SMTP-D18: Internationalization and typing validation
+
+Block 03 was validated successfully.
+
+All twenty-five tests passed in each of the four
+GitHub Actions compatibility environments.
+
+All dependency audits passed.
+
+Validation commit: d43ac49.
+Workflow run: 49755318705.
+
+SMTP-S04 and SMTP-S10 are completed.
+
+### SMTP-D19: Secure send result contract
+
+Preserve the existing status and mens fields.
+
+Add a nullable code field containing a stable,
+language-independent error identifier.
+
+Expose supported error identifiers as typed public
+class constants.
+
+Initial error codes:
+
+- NO_RECIPIENTS.
+- ERROR_SENDING.
+
+Successful operations return a null error code.
+
+Do not expose recipient addresses, credentials,
+message content, attachment paths or raw transport
+exception messages in send results.
+
+Do not classify transport errors by parsing localized
+PHPMailer exception messages.
+
+Preserve recipient result collections for internal
+application use.
+
+### SMTP-D20: Secure operational logging
+
+Delegate log level filtering to OLog.
+
+Use lazy logger initialization.
+
+Use DEBUG for operation start, INFO for successful
+operations and ERROR for failed operations.
+
+Log only stable identifiers and operation counters.
+
+Never include raw PHPMailer exceptions or SMTP
+protocol traces in plugin logs.
+
+Logging exceptions must not alter the result of
+an SMTP send operation.
+
+Keep logging exception handling isolated from
+transport exception handling.
+
+### SMTP-D21: Send operation state
+
+Reset result_ok and result_error at the beginning
+of every send() call.
+
+Preserve message configuration between operations.
+
+Continue processing remaining primary recipients
+after an individual send failure.
+
+Report error status when at least one primary
+recipient send fails.
+
+Do not introduce automatic retries.
+
+A successful send does not guarantee final delivery,
+and a failed send may represent an uncertain delivery
+state.
+
+### SMTP-D22: Logging regression tests
+
+Use isolated real OCore and OConfig instances in
+unit tests requiring OLog functionality.
+
+Keep the SMTP transport simulated during unit tests.
+
+Verify real framework logging on ALL, DEBUG, INFO
+and ERROR levels in integration tests.
+
+Verify that synthetic sensitive data is absent from
+public send results and operational logs.
+
+Do not introduce additional production dependencies
+or a separate logging abstraction.
 
 ## 10. References
 

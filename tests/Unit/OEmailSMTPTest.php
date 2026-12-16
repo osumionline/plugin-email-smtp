@@ -4,17 +4,21 @@ declare(strict_types=1);
 
 namespace Osumi\OsumiFramework\Plugins\Tests\Unit;
 
-use Osumi\OsumiFramework\Plugins\OEmailSMTP;
-use PHPUnit\Framework\TestCase;
-use Osumi\OsumiFramework\Plugins\Tests\Fixtures\CapturingMailer;
-use Osumi\OsumiFramework\Plugins\Tests\Fixtures\TestableEmailSMTP;
+use RuntimeException;
 use PHPMailer\PHPMailer\Exception;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+use Osumi\OsumiFramework\Plugins\OEmailSMTP;
+use Osumi\OsumiFramework\Plugins\Tests\Fixtures\CapturingMailer;
+use Osumi\OsumiFramework\Plugins\Tests\Fixtures\TestableEmailSMTP;
+use Osumi\OsumiFramework\Core\OConfig;
+use Osumi\OsumiFramework\Core\OCore;
 
 final class OEmailSMTPTest extends TestCase {
 	private bool $had_core = false;
 	private mixed $previous_core = null;
 	private OEmailSMTP $email;
+	private ?string $base_dir = null;
 
 	protected function setUp(): void {
 		parent::setUp();
@@ -26,13 +30,25 @@ final class OEmailSMTPTest extends TestCase {
 
 		$this->previous_core = $GLOBALS['core'] ?? null;
 
+		$this->base_dir = sys_get_temp_dir() .
+			DIRECTORY_SEPARATOR .
+			'ofw-smtp-unit-' .
+			bin2hex(random_bytes(12)) .
+			DIRECTORY_SEPARATOR;
+
+		if (!mkdir($this->base_dir, 0700)) {
+			throw new RuntimeException(
+				'Unable to create unit test directory.'
+			);
+		}
+
 		$this->configureCore('es');
 
-		$this->email = new OEmailSMTP();
+		$this->email = new TestableEmailSMTP();
 	}
 
 	/**
-	 * Configure a lightweight OFW fixture.
+	 * Configure an isolated OFW environment for unit tests.
 	 *
 	 * @param string $language Application language.
 	 * @return void
@@ -40,53 +56,79 @@ final class OEmailSMTPTest extends TestCase {
 	private function configureCore(
 		string $language
 	): void {
-		$config = new class($language) {
-			public function __construct(
-				private readonly string $language
-			) {
-			}
+		if ($this->base_dir === null) {
+			throw new RuntimeException(
+				'Unit test directory is not available.'
+			);
+		}
 
-			public function getLog(string $key): string {
-				return 'ERROR';
-			}
+		$config = new OConfig($this->base_dir);
 
-			public function getLang(): string {
-				return $this->language;
-			}
+		$config->setLang($language);
+		$config->setLog('level', 'ERROR');
+		$config->setLog('name', 'smtp-unit');
 
-			/**
-			 * @return array<string, string|int>|null
-			 */
-			public function getPluginConfig(
-				string $plugin
-			): ?array {
-				if ($plugin !== 'email_smtp') {
-					return null;
-				}
+		$config->setPluginConfig(
+			'email_smtp',
+			[
+				'host' => '127.0.0.1',
+				'port' => 1,
+				'secure' => '',
+				'user' => 'test-user',
+				'pass' => 'test-password'
+			]
+		);
 
-				return [
-					'host' => '127.0.0.1',
-					'port' => 1,
-					'secure' => '',
-					'user' => 'test-user',
-					'pass' => 'test-password'
-				];
-			}
-		};
+		$core = new OCore();
+		$core->config = $config;
 
-		$GLOBALS['core'] = (object) [
-			'config' => $config
-		];
+		$GLOBALS['core'] = $core;
 	}
 
 	protected function tearDown(): void {
-		if ($this->had_core) {
-			$GLOBALS['core'] = $this->previous_core;
-		} else {
-			unset($GLOBALS['core']);
+		try {
+			$this->removeUnitTestDirectory();
+		} finally {
+			if ($this->had_core) {
+				$GLOBALS['core'] = $this->previous_core;
+			} else {
+				unset($GLOBALS['core']);
+			}
+
+			parent::tearDown();
+		}
+	}
+
+	/**
+	 * Remove files created by the unit test environment.
+	 */
+	private function removeUnitTestDirectory(): void {
+		if ($this->base_dir === null) {
+			return;
 		}
 
-		parent::tearDown();
+		$log_path = $this->base_dir .
+			'ofw/logs/smtp-unit.log';
+
+		if (is_file($log_path)) {
+			unlink($log_path);
+		}
+
+		$directories = [
+			'ofw/logs',
+			'ofw',
+			''
+		];
+
+		foreach ($directories as $directory) {
+			$path = $this->base_dir . $directory;
+
+			if (is_dir($path)) {
+				rmdir($path);
+			}
+		}
+
+		$this->base_dir = null;
 	}
 
 	public function testDefaultValues(): void {
@@ -301,8 +343,14 @@ final class OEmailSMTPTest extends TestCase {
 
 		$result = $email->send();
 
-		self::assertSame('ok', $result['status']);
-		self::assertSame('', $result['mens']);
+		self::assertSame(
+			[
+				'status' => 'ok',
+				'mens' => '',
+				'code' => null
+			],
+			$result
+		);
 
 		self::assertSame(
 			['recipient@example.invalid'],
@@ -450,6 +498,16 @@ final class OEmailSMTPTest extends TestCase {
 			'Error al enviar email',
 			$result['mens']
 		);
+
+		self::assertSame(
+			OEmailSMTP::ERROR_SENDING,
+			$result['code']
+		);
+
+		self::assertSame(
+			'Error al enviar email.',
+			$result['mens']
+		);
 	}
 
 	public function testSendExceptionUsesEnglishLanguage(): void {
@@ -492,6 +550,16 @@ final class OEmailSMTPTest extends TestCase {
 		self::assertSame(
 			1,
 			$mailer->getTransportCalls()
+		);
+
+		self::assertSame(
+			OEmailSMTP::ERROR_SENDING,
+			$result['code']
+		);
+
+		self::assertSame(
+			'Error sending the email.',
+			$result['mens']
 		);
 	}
 
@@ -541,6 +609,11 @@ final class OEmailSMTPTest extends TestCase {
 		self::assertSame(
 			1,
 			$successful_mailer->getTransportCalls()
+		);
+
+		self::assertSame(
+			OEmailSMTP::ERROR_SENDING,
+			$result['code']
 		);
 	}
 
@@ -602,7 +675,8 @@ final class OEmailSMTPTest extends TestCase {
 		self::assertSame(
 			[
 				'status' => 'error',
-				'mens' => $expected_message
+				'mens' => $expected_message,
+				'code' => OEmailSMTP::NO_RECIPIENTS
 			],
 			$result
 		);
@@ -615,6 +689,204 @@ final class OEmailSMTPTest extends TestCase {
 		self::assertSame(
 			[],
 			$email->getResultError()
+		);
+	}
+
+	public function testSendResetsResultsBetweenCalls(): void {
+		$first_mailer = new CapturingMailer();
+
+		$second_mailer = new CapturingMailer(
+			false
+		);
+
+		$third_mailer = new CapturingMailer();
+
+		$email = new TestableEmailSMTP(
+			$first_mailer,
+			$second_mailer,
+			$third_mailer
+		);
+
+		$email->setFrom('sender@example.invalid');
+		$email->setSubject('Test subject');
+		$email->setMessage('<p>Test message</p>');
+
+		$email->setRecipients([
+			'first@example.invalid',
+			'second@example.invalid'
+		]);
+
+		$first_result = $email->send();
+
+		self::assertSame(
+			'error',
+			$first_result['status']
+		);
+
+		self::assertSame(
+			OEmailSMTP::ERROR_SENDING,
+			$first_result['code']
+		);
+
+		self::assertSame(
+			['first@example.invalid'],
+			$email->getResultOk()
+		);
+
+		self::assertSame(
+			['second@example.invalid'],
+			$email->getResultError()
+		);
+
+		$email->setRecipients([
+			'third@example.invalid'
+		]);
+
+		$second_result = $email->send();
+
+		self::assertSame(
+			[
+				'status' => 'ok',
+				'mens' => '',
+				'code' => null
+			],
+			$second_result
+		);
+
+		self::assertSame(
+			['third@example.invalid'],
+			$email->getResultOk()
+		);
+
+		self::assertSame(
+			[],
+			$email->getResultError()
+		);
+
+		$email->setRecipients([]);
+
+		$third_result = $email->send();
+
+		self::assertSame(
+			OEmailSMTP::NO_RECIPIENTS,
+			$third_result['code']
+		);
+
+		self::assertSame(
+			[],
+			$email->getResultOk()
+		);
+
+		self::assertSame(
+			[],
+			$email->getResultError()
+		);
+
+		self::assertSame(
+			1,
+			$first_mailer->getTransportCalls()
+		);
+
+		self::assertSame(
+			1,
+			$second_mailer->getTransportCalls()
+		);
+
+		self::assertSame(
+			1,
+			$third_mailer->getTransportCalls()
+		);
+	}
+
+	public function testSendDoesNotExposeSensitiveData(): void {
+		$exception_message =
+			'Transport failure: ' .
+			'smtp.private.invalid ' .
+			'test-user test-password ' .
+			'recipient@example.invalid ' .
+			'/private/fixture.txt ' .
+			'private-body-token';
+
+		$mailer = new CapturingMailer(
+			true,
+			new Exception($exception_message)
+		);
+
+		$email = new TestableEmailSMTP($mailer);
+
+		$email->setFrom('sender@example.invalid');
+		$email->addRecipient('recipient@example.invalid');
+		$email->setCC('copy@example.invalid');
+		$email->setBCC('hidden@example.invalid');
+		$email->setSubject('Private subject');
+		$email->setMessage('<p>private-body-token</p>');
+
+		$result = $email->send();
+
+		self::assertSame(
+			[
+				'status' => 'error',
+				'mens' => 'Error al enviar email.',
+				'code' => OEmailSMTP::ERROR_SENDING
+			],
+			$result
+		);
+
+		self::assertSame(
+			['recipient@example.invalid'],
+			$email->getResultError()
+		);
+
+		self::assertNotNull($this->base_dir);
+
+		$log_path = $this->base_dir .
+			'ofw/logs/smtp-unit.log';
+
+		self::assertFileExists($log_path);
+
+		$log_content = file_get_contents($log_path);
+
+		self::assertIsString($log_content);
+
+		self::assertStringContainsString(
+			'[ERROR]',
+			$log_content
+		);
+
+		self::assertStringContainsString(
+			'code=ERROR_SENDING',
+			$log_content
+		);
+
+		$public_content = json_encode(
+			$result,
+			JSON_THROW_ON_ERROR
+		) . "\n" . $log_content;
+
+		$sensitive_values = [
+			'smtp.private.invalid',
+			'test-user',
+			'test-password',
+			'sender@example.invalid',
+			'recipient@example.invalid',
+			'copy@example.invalid',
+			'hidden@example.invalid',
+			'/private/fixture.txt',
+			'Private subject',
+			'private-body-token',
+			'Transport failure:'
+		];
+
+		foreach ($sensitive_values as $value) {
+			self::assertStringNotContainsString(
+				$value,
+				$public_content
+			);
+		}
+
+		self::assertSame(
+			1,
+			$mailer->getTransportCalls()
 		);
 	}
 }
