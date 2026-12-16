@@ -69,8 +69,8 @@ Compatibility targets must be verified before release.
 |---|---|---|
 | 00 | Initial audit and planning | Completed |
 | 01.1 | Documentation, dependencies and PHPUnit | Completed |
-| 01.2a | Simulated PHPMailer transport | In progress |
-| 01.2b | Local SMTP integration fixture | Pending |
+| 01.2a | Simulated PHPMailer transport | Completed |
+| 01.2b | Local SMTP integration fixture | In progress |
 | 01.3 | GitHub Actions | Pending |
 | 02 | Dependency compatibility validation | Pending |
 | 03 | Internationalization and typing | Pending |
@@ -179,6 +179,44 @@ Block 01.1 was validated by the maintainer using:
 - No vulnerabilities reported by Composer audit.
 
 Validation commit: b7fb496.
+
+### SMTP-D07: Simulated transport validation
+
+Block 01.2a was validated by the maintainer.
+
+All twelve unit tests passed.
+
+The production implementation retains its existing
+behavior, with a protected createMailer() method
+as the only new extension point.
+
+Validation commit: 292a8a2.
+
+### SMTP-D08: Local SMTP integration fixture
+
+Use a minimal PHP SMTP fixture running in a separate
+process for integration tests.
+
+The fixture must:
+
+- Listen exclusively on IPv4 loopback.
+- Use an operating system assigned port.
+- Use synthetic authentication credentials.
+- Capture the SMTP envelope and MIME message.
+- Support controlled authentication failures.
+- Never deliver or forward messages.
+- Bound connection and read waiting times.
+- Remove temporary files during cleanup.
+
+The initial fixture supports one SMTP session.
+
+Additional scenarios will be implemented only when
+required by specific regression tests.
+
+The fixture is a development tool and must never
+be used as a production SMTP server.
+
+No additional production dependencies are required.
 
 ## 10. References
 

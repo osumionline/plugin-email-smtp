@@ -23,6 +23,7 @@
   },
   "scripts": {
     "test": "@php vendor/bin/phpunit",
-    "test:unit": "@php vendor/bin/phpunit --testsuite Unit"
+    "test:unit": "@php vendor/bin/phpunit --testsuite Unit",
+    "test:integration": "@php vendor/bin/phpunit --testsuite Integration"
   }
 }
