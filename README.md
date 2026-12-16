@@ -98,6 +98,12 @@ $email->setSubject('Asunto');
 // Contenido del email (con HTML)
 $email->setMessage('Contenido del email<br>con HTML');
 
+// Alternativa personalizada en texto plano para correos HTML
+$email->setAltMessage('Contenido alternativo del email');
+
+// Volver a utilizar la generación automática
+$email->setAltMessage(null);
+
 // Contenido del email (texto plano)
 $email->setIsHtml(false);
 $email->setMessage('Contenido del email con texto plano');
@@ -115,6 +121,69 @@ $email->send();
 $usuarios_correctos = $email->getResultOk();
 $usuarios_error = $email->getResultError();
 ```
+
+## Formato del mensaje
+
+El plugin admite mensajes HTML y de texto plano.
+
+Por defecto, los mensajes se envían en formato HTML.
+
+### HTML
+
+```php
+$email->setIsHtml(true);
+$email->setMessage('<p>Contenido HTML</p>');
+```
+
+PHPMailer genera automáticamente una versión
+alternativa en texto plano.
+
+Opcionalmente, la aplicación puede proporcionar
+su propia alternativa:
+
+```php
+$email->setAltMessage('Contenido alternativo');
+```
+
+Para volver a utilizar la generación automática:
+
+```php
+$email->setAltMessage(null);
+```
+
+Una cadena vacía también activa la generación
+automática.
+
+### Texto plano
+
+```php
+$email->setIsHtml(false);
+$email->setMessage('Contenido en texto plano');
+```
+
+El contenido se utiliza literalmente, sin convertir
+etiquetas HTML ni entidades.
+
+La alternativa personalizada se ignora en los
+mensajes de texto plano, pero se conserva como
+propiedad de la instancia.
+
+### Codificación y adjuntos
+
+Los mensajes utilizan UTF-8.
+
+La generación de estructuras MIME, cabeceras,
+codificaciones de transferencia y adjuntos se
+delega completamente en PHPMailer.
+
+Los adjuntos pueden utilizarse tanto en mensajes
+HTML como en mensajes de texto plano.
+
+Los archivos adjuntos deben existir y ser accesibles
+para PHP.
+
+La aplicación es responsable de proporcionar
+contenido HTML y rutas de archivos de confianza.
 
 ## Resultados de envío
 

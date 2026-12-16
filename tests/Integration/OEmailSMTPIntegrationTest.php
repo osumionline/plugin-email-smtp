@@ -59,7 +59,8 @@ final class OEmailSMTPIntegrationTest extends TestCase {
 
 		$files = [
 			'src/Config/Config.json',
-			'ofw/logs/smtp-test.log'
+			'ofw/logs/smtp-test.log',
+			'fixture.txt'
 		];
 
 		foreach ($files as $file) {
@@ -465,6 +466,158 @@ final class OEmailSMTPIntegrationTest extends TestCase {
 
 		self::assertFalse(
 			$this->server->wasAuthenticationRejected()
+		);
+	}
+
+	public function testSendPlainTextMessage(): void {
+		$email = $this->createEmail();
+
+		$email->setIsHtml(false);
+
+		$message = '<b>Kaixo</b> &amp; café';
+
+		$email->setMessage($message);
+		$email->setAltMessage('Unused alternative.');
+
+		$result = $email->send();
+
+		self::assertSame(
+			[
+				'status' => 'ok',
+				'mens' => '',
+				'code' => null
+			],
+			$result
+		);
+
+		self::assertNotNull($this->server);
+
+		$captured = $this->server->getCapturedMessage();
+
+		self::assertNotNull($captured);
+
+		$mime = $captured['message'];
+
+		self::assertMatchesRegularExpression(
+			'/Content-Type: text\/plain;\s*charset="?UTF-8"?/i',
+			$mime
+		);
+
+		self::assertStringContainsString(
+			$message,
+			$mime
+		);
+
+		self::assertStringNotContainsString(
+			'Content-Type: text/html',
+			$mime
+		);
+
+		self::assertStringNotContainsString(
+			'multipart/alternative',
+			$mime
+		);
+
+		self::assertStringNotContainsString(
+			'Unused alternative.',
+			$mime
+		);
+	}
+
+	public function testSendHtmlMessageWithAttachment(): void {
+		$email = $this->createEmail();
+
+		self::assertNotNull($this->base_dir);
+
+		$attachment_content = "SMTP attachment fixture.\n";
+
+		$attachment_path = $this->base_dir .
+			'fixture.txt';
+
+		self::assertSame(
+			strlen($attachment_content),
+			file_put_contents(
+				$attachment_path,
+				$attachment_content
+			)
+		);
+
+		$email->setIsHtml(true);
+
+		$email->setMessage(
+			'<p>HTML content with attachment.</p>'
+		);
+
+		$email->setAltMessage(
+			'Custom plain text alternative.'
+		);
+
+		$email->addAttachment(
+			$attachment_path
+		);
+
+		$result = $email->send();
+
+		self::assertSame(
+			[
+				'status' => 'ok',
+				'mens' => '',
+				'code' => null
+			],
+			$result
+		);
+
+		self::assertNotNull($this->server);
+
+		$captured = $this->server->getCapturedMessage();
+
+		self::assertNotNull($captured);
+
+		$mime = $captured['message'];
+
+		self::assertStringContainsString(
+			'Content-Type: multipart/mixed',
+			$mime
+		);
+
+		self::assertStringContainsString(
+			'Content-Type: multipart/alternative',
+			$mime
+		);
+
+		self::assertStringContainsString(
+			'Content-Type: text/html',
+			$mime
+		);
+
+		self::assertStringContainsString(
+			'Content-Type: text/plain',
+			$mime
+		);
+
+		self::assertStringContainsString(
+			'<p>HTML content with attachment.</p>',
+			$mime
+		);
+
+		self::assertStringContainsString(
+			'Custom plain text alternative.',
+			$mime
+		);
+
+		self::assertMatchesRegularExpression(
+			'/Content-Disposition: attachment;\s*filename="?fixture\.txt"?/i',
+			$mime
+		);
+
+		self::assertStringContainsString(
+			base64_encode($attachment_content),
+			$mime
+		);
+
+		self::assertStringNotContainsString(
+			$attachment_path,
+			$mime
 		);
 	}
 }

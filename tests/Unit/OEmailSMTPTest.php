@@ -157,6 +157,9 @@ final class OEmailSMTPTest extends TestCase {
 		self::assertSame([], $this->email->getAttachments());
 		self::assertSame([], $this->email->getResultOk());
 		self::assertSame([], $this->email->getResultError());
+		self::assertNull(
+			$this->email->getAltMessage()
+		);
 	}
 
 	public function testRecipientsCanBeManaged(): void {
@@ -1310,6 +1313,280 @@ final class OEmailSMTPTest extends TestCase {
 		self::assertSame(
 			1,
 			$mailer->getTransportCalls()
+		);
+	}
+
+	/**
+	 * @return array<string, array{
+	 *     bool,
+	 *     string|null,
+	 *     string,
+	 *     string
+	 * }>
+	 */
+	public static function messageFormatProvider(): array {
+		return [
+			'html-automatic-alternative' => [
+				true,
+				null,
+				'Kaixo & café',
+				'multipart/alternative'
+			],
+			'html-custom-alternative' => [
+				true,
+				'Custom plain text alternative.',
+				'Custom plain text alternative.',
+				'multipart/alternative'
+			],
+			'html-empty-alternative' => [
+				true,
+				'',
+				'Kaixo & café',
+				'multipart/alternative'
+			],
+			'plain-text' => [
+				false,
+				null,
+				'',
+				'text/plain'
+			],
+			'plain-text-ignores-alternative' => [
+				false,
+				'Unused alternative.',
+				'',
+				'text/plain'
+			]
+		];
+	}
+
+	#[DataProvider('messageFormatProvider')]
+	public function testSendConfiguresMessageFormat(
+		bool $is_html,
+		?string $alt_message,
+		string $expected_alt,
+		string $expected_mime_type
+	): void {
+		$mailer = new CapturingMailer();
+		$email = new TestableEmailSMTP($mailer);
+
+		$message = '<p>Kaixo &amp; café</p>';
+
+		$email->setFrom('sender@example.invalid');
+		$email->addRecipient('recipient@example.invalid');
+		$email->setSubject('Message format test');
+
+		$email->setIsHtml($is_html);
+		$email->setMessage($message);
+		$email->setAltMessage($alt_message);
+
+		$result = $email->send();
+
+		self::assertSame(
+			[
+				'status' => 'ok',
+				'mens' => '',
+				'code' => null
+			],
+			$result
+		);
+
+		self::assertSame(
+			$is_html,
+			$email->getIsHtml()
+		);
+
+		self::assertSame(
+			$alt_message,
+			$email->getAltMessage()
+		);
+
+		self::assertSame(
+			'UTF-8',
+			$mailer->CharSet
+		);
+
+		self::assertSame(
+			$message,
+			$mailer->Body
+		);
+
+		self::assertSame(
+			$expected_alt,
+			$mailer->AltBody
+		);
+
+		$mime = $mailer->getSentMIMEMessage();
+
+		self::assertStringContainsString(
+			'Content-Type: ' . $expected_mime_type,
+			$mime
+		);
+
+		if ($is_html) {
+			self::assertStringContainsString(
+				'Content-Type: text/html',
+				$mime
+			);
+
+			self::assertStringContainsString(
+				'Content-Type: text/plain',
+				$mime
+			);
+		} else {
+			self::assertStringNotContainsString(
+				'Content-Type: text/html',
+				$mime
+			);
+
+			self::assertStringNotContainsString(
+				'multipart/alternative',
+				$mime
+			);
+		}
+
+		self::assertSame(
+			1,
+			$mailer->getTransportCalls()
+		);
+	}
+
+	public function testSendCanSwitchMessageFormats(): void {
+		$html_mailer = new CapturingMailer();
+		$plain_mailer = new CapturingMailer();
+		$second_html_mailer = new CapturingMailer();
+
+		$email = new TestableEmailSMTP(
+			$html_mailer,
+			$plain_mailer,
+			$second_html_mailer
+		);
+
+		$email->setFrom('sender@example.invalid');
+		$email->addRecipient('recipient@example.invalid');
+		$email->setSubject('Message format test');
+
+		$email->setMessage('<p>First message</p>');
+		$email->setAltMessage('Custom alternative.');
+
+		$result = $email->send();
+
+		self::assertSame('ok', $result['status']);
+
+		self::assertSame(
+			'Custom alternative.',
+			$html_mailer->AltBody
+		);
+
+		$email->setIsHtml(false);
+		$email->setMessage('<p>Second message</p>');
+
+		$result = $email->send();
+
+		self::assertSame('ok', $result['status']);
+
+		self::assertSame(
+			'<p>Second message</p>',
+			$plain_mailer->Body
+		);
+
+		self::assertSame(
+			'',
+			$plain_mailer->AltBody
+		);
+
+		self::assertSame(
+			'Custom alternative.',
+			$email->getAltMessage()
+		);
+
+		$email->setIsHtml(true);
+		$email->setAltMessage(null);
+		$email->setMessage('<p>Third message</p>');
+
+		$result = $email->send();
+
+		self::assertSame('ok', $result['status']);
+
+		self::assertSame(
+			'Third message',
+			$second_html_mailer->AltBody
+		);
+
+		self::assertSame(
+			1,
+			$html_mailer->getTransportCalls()
+		);
+
+		self::assertSame(
+			1,
+			$plain_mailer->getTransportCalls()
+		);
+
+		self::assertSame(
+			1,
+			$second_html_mailer->getTransportCalls()
+		);
+	}
+
+	public function testSendHandlesMissingAttachment(): void {
+		self::assertNotNull($this->base_dir);
+
+		$missing_path = $this->base_dir .
+			'missing-attachment.txt';
+
+		$mailer = new CapturingMailer();
+		$email = new TestableEmailSMTP($mailer);
+
+		$email->setFrom('sender@example.invalid');
+		$email->addRecipient('recipient@example.invalid');
+		$email->setSubject('Attachment test');
+		$email->setMessage('<p>Test message</p>');
+
+		$email->addAttachment($missing_path);
+
+		$result = $email->send();
+
+		self::assertSame(
+			[
+				'status' => 'error',
+				'mens' => 'Error al enviar email.',
+				'code' => OEmailSMTP::ERROR_SENDING
+			],
+			$result
+		);
+
+		self::assertSame(
+			[],
+			$email->getResultOk()
+		);
+
+		self::assertSame(
+			['recipient@example.invalid'],
+			$email->getResultError()
+		);
+
+		self::assertSame(
+			0,
+			$mailer->getTransportCalls()
+		);
+
+		self::assertStringNotContainsString(
+			$missing_path,
+			$result['mens']
+		);
+
+		$log_path = $this->base_dir .
+			'ofw/logs/smtp-unit.log';
+
+		self::assertFileExists($log_path);
+
+		$content = file_get_contents($log_path);
+
+		self::assertIsString($content);
+
+		self::assertStringNotContainsString(
+			$missing_path,
+			$content
 		);
 	}
 }

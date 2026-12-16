@@ -48,6 +48,7 @@ class OEmailSMTP {
 	private ?string $bcc = null;
 	private string $subject = '';
 	private string $message = '';
+	private ?string $alt_message = null;
 	private bool $is_html = true;
 	private string $from = '';
 	private ?string $from_name = null;
@@ -227,6 +228,28 @@ class OEmailSMTP {
 	 */
 	public function getMessage(): string {
 		return $this->message;
+	}
+
+	/**
+	 * Set an optional plain text alternative for HTML emails.
+	 *
+	 * A null or empty value enables automatic generation
+	 * by PHPMailer.
+	 *
+	 * @param string|null $message Plain text alternative.
+	 * @return void
+	 */
+	public function setAltMessage(?string $message): void {
+		$this->alt_message = $message;
+	}
+
+	/**
+	 * Get the configured plain text alternative.
+	 *
+	 * @return string|null Plain text alternative.
+	 */
+	public function getAltMessage(): ?string {
+		return $this->alt_message;
 	}
 
 	/**
@@ -592,6 +615,38 @@ class OEmailSMTP {
 	}
 
 	/**
+	 * Configure the email body using PHPMailer's
+	 * native content handling.
+	 *
+	 * @param PHPMailer $mail Mailer instance.
+	 * @return void
+	 */
+	private function configureMessage(
+		PHPMailer $mail
+	): void {
+		$mail->Subject = $this->getSubject();
+
+		if ($this->getIsHtml()) {
+			$mail->msgHTML($this->getMessage());
+
+			$alt_message = $this->getAltMessage();
+
+			if (
+				$alt_message !== null &&
+				$alt_message !== ''
+			) {
+				$mail->AltBody = $alt_message;
+			}
+
+			return;
+		}
+
+		$mail->isHTML(false);
+		$mail->Body = $this->getMessage();
+		$mail->AltBody = '';
+	}
+
+	/**
 	 * Create a new PHPMailer instance with exceptions enabled.
 	 *
 	 * @return PHPMailer
@@ -689,8 +744,8 @@ class OEmailSMTP {
 				}
 
 				$mail->addAddress($item);
-				$mail->Subject = $this->getSubject();
-				$mail->msgHTML($this->getMessage());
+
+				$this->configureMessage($mail);
 
 				foreach ($this->getAttachments() as $attachment) {
 					$mail->addAttachment($attachment);

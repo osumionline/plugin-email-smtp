@@ -53,12 +53,12 @@ Compatibility targets must be verified before release.
 | -------- | --------------------------------- | ----------- |
 | SMTP-S01 | Configurable SMTP timeouts        | Pending     |
 | SMTP-S02 | Secure logs and results           | Completed   |
-| SMTP-S03 | HTML and plain text messages      | Pending     |
+| SMTP-S03 | HTML and plain text messages      | In progress |
 | SMTP-S04 | Internationalization and fallback | Completed   |
-| SMTP-S05 | Configurable sender               | In progress |
+| SMTP-S05 | Configurable sender               | Completed   |
 | SMTP-S06 | Dependency modernization          | Completed   |
 | SMTP-S07 | Automated tests and CI            | Completed   |
-| SMTP-S08 | Configuration validation          | In progress |
+| SMTP-S08 | Configuration validation          | Completed   |
 | SMTP-S09 | Send state and results            | Completed   |
 | SMTP-S10 | Strict typing and API consistency | Completed   |
 | SMTP-S11 | Recipient, CC and BCC semantics   | Pending     |
@@ -75,8 +75,8 @@ Compatibility targets must be verified before release.
 | 02    | Dependency compatibility validation     | Completed   |
 | 03    | Internationalization and typing         | Completed   |
 | 04    | Secure logging and send results         | Completed   |
-| 05    | Configuration and sender                | In progress |
-| 06    | HTML, plain text and MIME               | Pending     |
+| 05    | Configuration and sender                | Completed   |
+| 06    | HTML, plain text and MIME               | In progress |
 | 07    | SMTP timeouts                           | Pending     |
 | 08    | Recipient semantics                     | Pending     |
 | 09    | Final validation and documentation      | Pending     |
@@ -598,6 +598,80 @@ using the real PHPMailer transport.
 
 Verify framework default sender configuration
 through real OConfig integration.
+
+No additional production dependencies are required.
+
+### SMTP-D28: Configuration and sender validation
+
+Block 05 was validated successfully.
+
+All sixty-one tests passed in each of the four
+GitHub Actions compatibility environments.
+
+All dependency audits passed.
+
+Validation commit: a44d753.
+Workflow run: 49767787785.
+
+SMTP-S05 and SMTP-S08 are completed.
+
+### SMTP-D29: Message format handling
+
+Preserve HTML as the default message format.
+
+Honor the existing setIsHtml() configuration.
+
+For HTML messages, use PHPMailer's msgHTML()
+method to prepare HTML content and generate
+a plain text alternative.
+
+For plain text messages, configure PHPMailer
+with isHTML(false), assign Body directly and
+clear AltBody.
+
+Do not transform plain text content.
+
+Delegate MIME generation, transfer encoding
+and attachment handling to PHPMailer.
+
+Preserve UTF-8 message configuration.
+
+### SMTP-D30: Custom plain text alternative
+
+Introduce setAltMessage() and getAltMessage()
+as a minimal integration API for PHPMailer's
+AltBody functionality.
+
+Null and empty values enable automatic plain
+text alternative generation.
+
+Ignore the configured alternative when sending
+plain text messages.
+
+Preserve the alternative configuration between
+send operations.
+
+Do not implement an HTML-to-text converter
+or a separate MIME generation system.
+
+### SMTP-D31: Content and attachment regression tests
+
+Verify HTML and plain text message preparation
+using simulated PHPMailer transport.
+
+Verify automatic and custom plain text alternatives.
+
+Verify switching message formats between send
+operations.
+
+Verify UTF-8 plain text messages through the
+local SMTP fixture.
+
+Verify multipart HTML messages containing
+a plain text alternative and a file attachment.
+
+Verify that missing attachments produce sanitized
+error results without attempting transport.
 
 No additional production dependencies are required.
 
